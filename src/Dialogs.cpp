@@ -2371,6 +2371,7 @@ INT_PTR CALLBACK InfoBoxDlgProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 		if (dwId >= IDC_INFOBOXRECT && dwId <= IDC_INFOBOXTEXT) {
 			HDC hdc = AsPointer<HDC>(wParam);
 			SetBkMode(hdc, TRANSPARENT);
+			SetTextColor(hdc, GetSysColor(COLOR_WINDOWTEXT));
 			return AsInteger<LONG_PTR>(GetSysColorBrush(COLOR_WINDOW));
 		}
 	}
