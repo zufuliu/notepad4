@@ -1179,19 +1179,30 @@ HRESULT DarkDialogDrawItem(HWND hwnd, LPARAM lParam) noexcept {
 	DefSubclassProc(hwnd, WM_DRAWITEM, native.CtlID, AsInteger<LPARAM>(&native));
 
 	// Map the native color coverage onto the dialog's neutral dark palette.
-	const int height = native.rcItem.bottom - native.rcItem.top;
-	const ULONG count = stride*height;
 	constexpr BYTE darkBack = GetRValue(DarkColor_CtrlBackgroundColor);
 	const UINT darkText = ((native.itemState & ODS_DISABLED)? GetRValue(DarkColor_DisabledTextColor) : GetRValue(DarkColor_TextColor)) - darkBack;
+	BYTE colorMap[256];
+	UINT increment = 128;
+#if defined(__clang__)
+	#pragma clang loop vectorize(disable)
+#elif defined(__GNUC__)
+	#pragma GCC novector
+#endif
+	for (UINT i = 0; i < COUNTOF(colorMap); i++) {
+		// set colorMap[0xFF ^ i] instead of colorMap[i] to prevent auto vectorize generate large code
+		colorMap[0xFF - i] = static_cast<BYTE>(darkBack + (increment >> 8));
+		increment += darkText;
+	}
 
+	const int height = native.rcItem.bottom - native.rcItem.top;
+	const ULONG count = stride*height;
 	for (ULONG x = 0; x < count; x++) {
 		auto &pixel = pixels[0];
 		++pixels;
 		if (pixel.rgbReserved == 0) {
-			*reinterpret_cast<COLORREF *>(&pixel) ^= backColor;
-			pixel.rgbRed = static_cast<BYTE>(darkBack + ((pixel.rgbRed * darkText) >> 8));
-			pixel.rgbGreen = static_cast<BYTE>(darkBack + ((pixel.rgbGreen * darkText) >> 8));
-			pixel.rgbBlue = static_cast<BYTE>(darkBack + ((pixel.rgbBlue * darkText) >> 8));
+			pixel.rgbRed = colorMap[pixel.rgbRed];
+			pixel.rgbGreen = colorMap[pixel.rgbGreen];
+			pixel.rgbBlue = colorMap[pixel.rgbBlue];
 		} else if (pixel.rgbReserved != 255) {
 			// image alpha merge with white background => alpha merge with darkBack
 			const BYTE delta = ((0xFF ^ darkBack) * (255 ^ pixel.rgbReserved)) >> 8;
