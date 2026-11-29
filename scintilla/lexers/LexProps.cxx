@@ -140,7 +140,7 @@ void ColourisePropsDoc(Sci_PositionU startPos, Sci_Position lengthDoc, int initS
 #if ENABLE_FOLD_PROPS_COMMENT
 void FoldPropsDoc(Sci_PositionU startPos, Sci_Position lengthDoc, int /*initStyle*/, LexerWordList /*keywordLists*/, Accessor &styler) {
 	const Sci_Position endPos = startPos + lengthDoc;
-	const Sci_Line maxLines = styler.GetLine(endPos - 1);
+	const Sci_Line maxLines = styler.GetLine(endPos);
 
 	Sci_Line lineCurrent = styler.GetLine(startPos);
 
