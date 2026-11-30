@@ -16,6 +16,7 @@ https://github.com/zufuliu/notepad4-test/tree/main/darkmode
 #include <shlobj.h>
 #include <shellapi.h>
 #include <commctrl.h>
+#include <commdlg.h>
 #include <uxtheme.h>
 #include <vsstyle.h>
 #include <vssym32.h>
@@ -1142,6 +1143,7 @@ LRESULT DarkMode_ToolbarCustomDraw(LPARAM lParam) noexcept {
 namespace { // Window
 
 constexpr UINT cmbFontColor = cmb4;
+constexpr UINT stcFontSample = stc5;
 HRESULT DarkDialogDrawItem(HWND hwnd, LPARAM lParam) noexcept {
 	const auto &drawItem = *AsPointer<const DRAWITEMSTRUCT *>(lParam);
 	if ((drawItem.itemState & ODS_SELECTED) && (drawItem.CtlType == ODT_COMBOBOX || GetFocus() == drawItem.hwndItem)) {
@@ -1225,6 +1227,36 @@ HRESULT DarkDialogDrawItem(HWND hwnd, LPARAM lParam) noexcept {
 	return EndBufferedPaint(paint, TRUE);
 }
 
+HRESULT DrawChooseFontSample(HWND dialog) noexcept {
+	HWND hwndSample = GetDlgItem(dialog, stcFontSample);
+	WCHAR text[64];
+	if (const int textLen = GetWindowText(hwndSample, text, COUNTOF(text))) {
+		LOGFONT lf;
+		memset(&lf, 0, LF_FACESIZE); // offsetof(LOGFONT, lfFaceName) + sizeof(LONG)
+		SendMessage(dialog, WM_CHOOSEFONT_GETLOGFONT, 0, AsInteger<LPARAM>(&lf));
+		if (HFONT previewFont = CreateFontIndirect(&lf)) {
+			RECT rect{};
+			GetWindowRect(hwndSample, &rect);
+			MapWindowPoints(nullptr, dialog, reinterpret_cast<POINT *>(&rect), 2);
+			HWND hwndColor = GetDlgItem(dialog, cmbFontColor);
+			const auto selection = SendMessage(hwndColor, CB_GETCURSEL, 0, 0);
+			const auto textColor = static_cast<COLORREF>(SendMessage(hwndColor, CB_GETITEMDATA, selection, 0));
+			PAINTSTRUCT ps{};
+			HDC hdc = BeginPaint(dialog, &ps);
+			HFONT hOldFont = SelectFont(hdc, previewFont);
+			SetBkMode(hdc, TRANSPARENT);
+			SetTextColor(hdc, textColor);
+			FillRect(hdc, &rect, GetDarkBrush(DarkBrush_CtrlBackgroundBrush));
+			DrawText(hdc, text, textLen, &rect, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX);
+			SelectFont(hdc, hOldFont);
+			EndPaint(dialog, &ps);
+			DeleteObject(previewFont);
+			return S_OK;
+		}
+	}
+	return S_FALSE;
+}
+
 LRESULT CALLBACK DarkDialogProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) noexcept {
 	if (umsg == WM_NCDESTROY) {
 		RemoveWindowSubclass(hwnd, DarkDialogProc, uIdSubclass);
@@ -1288,6 +1320,9 @@ LRESULT CALLBACK DarkDialogProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 				rc.bottom = clientBottom;
 				FillRect(hdc, &rc, GetDarkBrush(DarkBrush_DlgBackgroundBrush));
 				EndPaint(hwnd, &ps);
+				return 0;
+			}
+			if (dwRefData == DialogRefData_ChooseFont && DrawChooseFontSample(hwnd) == S_OK) {
 				return 0;
 			}
 			break;
