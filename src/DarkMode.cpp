@@ -1173,6 +1173,7 @@ HRESULT DarkDialogDrawItem(HWND hwnd, LPARAM lParam) noexcept {
 	native.hDC = hMemDC;
 	native.itemAction = ODA_DRAWENTIRE;
 	SelectObject(hMemDC, GetCurrentObject(drawItem.hDC, OBJ_FONT));
+	FillRect(hMemDC, &native.rcItem, GetSysColorBrush(COLOR_WINDOW));
 	DefSubclassProc(hwnd, WM_DRAWITEM, native.CtlID, AsInteger<LPARAM>(&native));
 
 	// Map the native color coverage onto the dialog's neutral dark palette.

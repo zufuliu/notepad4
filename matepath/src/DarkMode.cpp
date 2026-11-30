@@ -1176,6 +1176,7 @@ HRESULT DarkDialogDrawItem(HWND hwnd, LPARAM lParam) noexcept {
 	native.hDC = hMemDC;
 	native.itemAction = ODA_DRAWENTIRE;
 	SelectObject(hMemDC, GetCurrentObject(drawItem.hDC, OBJ_FONT));
+	FillRect(hMemDC, &native.rcItem, GetSysColorBrush(COLOR_WINDOW));
 	DefSubclassProc(hwnd, WM_DRAWITEM, native.CtlID, AsInteger<LPARAM>(&native));
 
 	// Map the native color coverage onto the dialog's neutral dark palette.
@@ -1310,14 +1311,6 @@ enum DarkEnumFlag {
 	DarkEnumFlag_HandleTreeList = 4,
 };
 
-struct DarkEnumParam {
-	LPCWSTR theme;
-	LPCWSTR explorerTheme;
-	UINT flag;
-	COLORREF textColor;
-	COLORREF backColor;
-};
-
 struct LinkItemLite {
 	UINT mask;
 	int iLink;
@@ -1326,6 +1319,14 @@ struct LinkItemLite {
 	// exclude unused szID and szUrl to reduce stack usage
 };
 // static_assert(sizeof(LinkItemLite) == offsetof(LITEM, szID));
+
+struct DarkEnumParam {
+	LPCWSTR theme;
+	LPCWSTR explorerTheme;
+	UINT flag;
+	COLORREF textColor;
+	COLORREF backColor;
+};
 
 BOOL CALLBACK DarkEnumChildProc(HWND hwnd, LPARAM lParam) noexcept {
 	WCHAR className[16]{};
