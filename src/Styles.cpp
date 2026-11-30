@@ -3563,7 +3563,7 @@ bool Style_SelectFont(HWND hwnd, LPWSTR lpszStyle, int cchStyle, bool bDefaultSt
 	cf.lStructSize = sizeof(CHOOSEFONT);
 	cf.hwndOwner = hwnd;
 	cf.lpLogFont = &lf;
-	cf.Flags = CF_INITTOLOGFONTSTRUCT /*| CF_NOSCRIPTSEL*/ | CF_SCREENFONTS | CF_EFFECTS;
+	cf.Flags = CF_INITTOLOGFONTSTRUCT | CF_NOVERTFONTS | CF_SCREENFONTS | CF_EFFECTS;
 
 	if (KeyboardIsKeyDown(VK_SHIFT)) {
 		cf.Flags |= CF_FIXEDPITCHONLY;
