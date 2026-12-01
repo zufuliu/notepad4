@@ -148,6 +148,7 @@ class StringExtractor:
 			if not self.changed_lines:
 				return False
 
+		print('read:', path)
 		with open(path, encoding='utf-8', newline='\n') as fd:
 			doc = fd.read()
 		self.lines = doc.splitlines()
@@ -196,7 +197,7 @@ class StringExtractor:
 			return ch.isspace() or ch == '/'
 		return False
 
-	def scan_string(self, line, escape_sequence, format_specifier, access_key, start):
+	def scan_string(self, line, lineno, escape_sequence, format_specifier, access_key, start):
 		index = 0
 		if start:
 			# identifier "string"
@@ -223,6 +224,8 @@ class StringExtractor:
 						end += 4
 					sequence = line[index - 1:end]
 					escape_sequence.add(sequence)
+				elif ch not in '\\\n\r':
+					print(f'{lineno}:{index} unknown escape sequence [\\{ch}] {line}')
 				index = end
 			elif ch == '&':
 				ch = line[index]
@@ -235,6 +238,9 @@ class StringExtractor:
 				# we only use '%s' in resource files
 				if ch == 's':
 					format_specifier.add('%' + ch)
+				elif ch not in ' )' or line[index - 2] != '0' or 'IDC_STATIC' not in line:
+					# ignore zoom level
+					print(f'{lineno}:{index} unknown format specifier [%{ch}] {line}')
 			elif ch == '"':
 				if index < length and line[index] == ch:
 					index += 1
@@ -272,7 +278,7 @@ class StringExtractor:
 		escape_sequence = set()
 		format_specifier = set()
 		access_key = []
-		value, begin, index, _ = self.scan_string(line, escape_sequence, format_specifier, access_key, True)
+		value, begin, index, _ = self.scan_string(line, lineno, escape_sequence, format_specifier, access_key, True)
 		if not value or len(value) <= 2:
 			return None
 
@@ -319,7 +325,7 @@ class StringExtractor:
 		escape_sequence = set()
 		format_specifier = set()
 		access_key = []
-		value, begin, index, stop = self.scan_string(line, escape_sequence, format_specifier, access_key, True)
+		value, begin, index, stop = self.scan_string(line, lineno, escape_sequence, format_specifier, access_key, True)
 
 		rcid = line[:begin].strip()
 		assert rcid.isidentifier()
@@ -329,7 +335,7 @@ class StringExtractor:
 		while not stop:
 			line = self.lines[lineno]
 			lineno += 1
-			value, begin, index, stop = self.scan_string(line, escape_sequence, format_specifier, access_key, False)
+			value, begin, index, stop = self.scan_string(line, lineno, escape_sequence, format_specifier, access_key, False)
 			result.append(value)
 
 		if not self.is_line_changed(start, lineno):
