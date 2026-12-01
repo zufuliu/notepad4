@@ -1436,7 +1436,7 @@ BOOL CALLBACK DarkEnumChildProc(HWND hwnd, LPARAM lParam) noexcept {
 }
 
 BOOL CALLBACK RefreshTopLevelProc(HWND hwnd, LPARAM lParam) noexcept {
-	if (hwnd != hwndMain) {
+	if (hwnd != hwndMain && (GetWindowStyle(hwnd) & WS_DLGFRAME)) {
 		DWORD_PTR dwRefData = 0;
 		const BOOL managed = GetWindowSubclass(hwnd, DarkDialogProc, 0, &dwRefData);
 		if (managed || GetWindowInstance(hwnd) == g_hInstance) {
