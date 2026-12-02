@@ -5025,12 +5025,6 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 		}
 		break;
 
-	case IDC_REBAR:
-		if (pnmh->code == NM_CUSTOMDRAW) {
-			return DarkMode_RebarCustomDraw(lParam);
-		}
-		break;
-
 	case IDC_STATUSBAR:
 		switch (pnmh->code) {
 		case NM_CLICK: {

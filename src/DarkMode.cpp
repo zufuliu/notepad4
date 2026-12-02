@@ -1121,17 +1121,6 @@ COLORREF DarkMode_GetRebarBackColor() noexcept {
 	return DarkMode_IsActive()? static_cast<COLORREF>(DarkColor_DlgBackgroundColor) : GetSysColor(COLOR_3DFACE);
 }
 
-LRESULT DarkMode_RebarCustomDraw(LPARAM lParam) noexcept {
-	if (DarkMode_IsActive()) {
-		auto * const lpnmcd = AsPointer<LPNMCUSTOMDRAW>(lParam);
-		if (lpnmcd->dwDrawStage == CDDS_PREPAINT) {
-			FillRect(lpnmcd->hdc, &lpnmcd->rc, GetDarkBrush(DarkBrush_DlgBackgroundBrush));
-			return CDRF_SKIPDEFAULT;
-		}
-	}
-	return FALSE;
-}
-
 LRESULT DarkMode_ToolbarCustomDraw(LPARAM lParam) noexcept {
 	if (DarkMode_IsActive()) {
 		auto * const lptbcd = AsPointer<LPNMTBCUSTOMDRAW>(lParam);

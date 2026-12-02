@@ -55,7 +55,6 @@ void DarkMode_ApplyToBars(HWND hwndToolbar, HWND hwndReBar, HWND hwndStatus) noe
 LRESULT DarkMode_DrawUAHMenu(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam) noexcept;
 void DarkMode_DrawUAHMenuNCBottomLine(HWND hwnd) noexcept;
 COLORREF DarkMode_GetRebarBackColor() noexcept;
-LRESULT DarkMode_RebarCustomDraw(LPARAM lParam) noexcept;
 LRESULT DarkMode_ToolbarCustomDraw(LPARAM lParam) noexcept;
 void DarkMode_InitDialog(HWND hwnd, DWORD_PTR dwRefData = DialogRefData_CenterParent) noexcept;
 void DarkMode_InitTreeView(HWND hwndTV) noexcept;
