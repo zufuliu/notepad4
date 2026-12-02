@@ -1005,6 +1005,19 @@ LRESULT CALLBACK ResizeGripSubclass(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM 
 
 namespace { // Rebar, Toolbar
 
+LRESULT CALLBACK RebarSubclass(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) noexcept {
+	UNREFERENCED_PARAMETER(dwRefData);
+	if (umsg == WM_NCDESTROY) {
+		RemoveWindowSubclass(hwnd, RebarSubclass, uIdSubclass);
+	} else if (umsg == WM_ERASEBKGND && DarkMode_IsActive()) {
+		RECT rc;
+		GetClientRect(hwnd, &rc);
+		FillRect(AsPointer<HDC>(wParam), &rc, GetDarkBrush(DarkBrush_DlgBackgroundBrush));
+		return TRUE;
+	}
+	return DefSubclassProc(hwnd, umsg, wParam, lParam);
+}
+
 LRESULT prePaintToolbarItem(LPNMTBCUSTOMDRAW lptbcd) noexcept {
 	// Set colors
 	lptbcd->hbrMonoDither = GetDarkBrush(DarkBrush_BackgroundBrush);
@@ -1571,6 +1584,10 @@ void DarkMode_SetAppDarkMode(BOOL dark) noexcept {
 	fnFlushMenuThemes();
 }
 
+HBRUSH DarkMode_GetBackgroundBrush() noexcept {
+	return DarkMode_IsActive() ? GetDarkBrush(DarkBrush_BackgroundBrush) : GetSysColorBrush(COLOR_3DFACE);
+}
+
 NP2_noinline
 void DarkMode_SetDarkTitleBar(HWND hwnd, BOOL dark) noexcept {
 	// if (fnDwmSetWindowAttribute) {
@@ -1646,6 +1663,7 @@ void DarkMode_OnDarkModeChange(HWND hwnd) noexcept {
 	}
 
 	DarkMode_SetAppDarkMode(dark);
+	SetClassLongPtr(hwnd, GCLP_HBRBACKGROUND, AsInteger<LONG_PTR>(DarkMode_GetBackgroundBrush()));
 	DarkMode_SetDarkTitleBar(hwnd, dark);
 	MsgThemeChanged(hwnd, 0, 0);
 	SetWindowTheme(hwndEdit, param.explorerTheme, nullptr);
@@ -1653,8 +1671,9 @@ void DarkMode_OnDarkModeChange(HWND hwnd) noexcept {
 	EnumThreadWindows(GetCurrentThreadId(), RefreshTopLevelProc, AsInteger<LPARAM>(&param));
 }
 
-void DarkMode_ApplyToBars(HWND hwndToolbar, HWND hwndStatus) noexcept {
+void DarkMode_ApplyToBars(HWND hwndToolbar, HWND hwndReBar, HWND hwndStatus) noexcept {
 	if (DarkMode_IsActive()) {
+		SetWindowSubclass(hwndReBar, RebarSubclass, 0, 0);
 		COLORSCHEME scheme{};
 		scheme.dwSize = sizeof(COLORSCHEME);
 		scheme.clrBtnHighlight = DarkColor_BackgroundColor;

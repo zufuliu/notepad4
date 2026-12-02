@@ -705,7 +705,7 @@ BOOL InitApplication(HINSTANCE hInstance) noexcept {
 	wc.hInstance	 = hInstance;
 	wc.hIcon		 = LoadIcon(hInstance, MAKEINTRESOURCE(IDR_MAINWND));
 	wc.hCursor		 = LoadCursor(nullptr, IDC_ARROW);
-	wc.hbrBackground = AsPointer<HBRUSH, ULONG_PTR>(COLOR_3DFACE + 1);
+	wc.hbrBackground = DarkMode_GetBackgroundBrush();
 	wc.lpszMenuName	 = MAKEINTRESOURCE(IDR_MAINWND);
 	wc.lpszClassName = wchWndClass;
 	wc.hIconSm       = nullptr;
@@ -2039,7 +2039,7 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 	GetWindowRect(hwndReBar, &rc);
 	cyReBar = rc.bottom - rc.top;
 	cyReBarFrame = bIsAppThemed ? 0 : 2;
-	DarkMode_ApplyToBars(hwndToolbar, hwndStatus);
+	DarkMode_ApplyToBars(hwndToolbar, hwndReBar, hwndStatus);
 }
 
 void RecreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
