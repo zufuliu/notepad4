@@ -46,6 +46,7 @@ void DialogHook_Stop() noexcept;
 void DarkMode_Init(const OSVERSIONINFOW &version) noexcept;
 void DarkMode_Cleanup() noexcept;
 void DarkMode_SetAppDarkMode(BOOL dark) noexcept;
+HBRUSH DarkMode_GetBackgroundBrush() noexcept;
 void DarkMode_SetDarkTitleBar(HWND hwnd, BOOL dark) noexcept;
 void DarkMode_HandleSettingChange(HWND hwnd, LPARAM lParam) noexcept;
 int DarkMode_ResolveStyleTheme(int theme) noexcept;

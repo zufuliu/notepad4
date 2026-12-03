@@ -705,7 +705,7 @@ BOOL InitApplication(HINSTANCE hInstance) noexcept {
 	wc.hInstance	 = hInstance;
 	wc.hIcon		 = LoadIcon(hInstance, MAKEINTRESOURCE(IDR_MAINWND));
 	wc.hCursor		 = LoadCursor(nullptr, IDC_ARROW);
-	wc.hbrBackground = AsPointer<HBRUSH, ULONG_PTR>(COLOR_3DFACE + 1);
+	wc.hbrBackground = DarkMode_GetBackgroundBrush();
 	wc.lpszMenuName	 = MAKEINTRESOURCE(IDR_MAINWND);
 	wc.lpszClassName = wchWndClass;
 	wc.hIconSm       = nullptr;

@@ -1535,6 +1535,10 @@ void DarkMode_SetAppDarkMode(BOOL dark) noexcept {
 	fnFlushMenuThemes();
 }
 
+HBRUSH DarkMode_GetBackgroundBrush() noexcept {
+	return DarkMode_IsActive()? GetDarkBrush(DarkBrush_BackgroundBrush) : AsPointer<HBRUSH, ULONG_PTR>(COLOR_3DFACE + 1);
+}
+
 NP2_noinline
 void DarkMode_SetDarkTitleBar(HWND hwnd, BOOL dark) noexcept {
 	// if (fnDwmSetWindowAttribute) {
@@ -1594,13 +1598,16 @@ NP2_noinline
 void DarkMode_OnDarkModeChange(HWND hwnd) noexcept {
 	const BOOL dark = DarkMode_IsActive();
 	DarkEnumParam param {};
+	HBRUSH hbrBackground;
 	if (dark) {
+		hbrBackground = GetDarkBrush(DarkBrush_BackgroundBrush);
 		param.theme = getDarkModeThemeName();
 		param.explorerTheme = L"DarkMode_Explorer";
 		param.textColor = DarkColor_ViewTextColor;
 		param.backColor = DarkColor_ViewBackgroundColor;
 		param.flag = DarkMode_SupportDarkTheme()? (DarkEnumFlag_Active | DarkEnumFlag_HandleTreeList) : (DarkEnumFlag_Active | DarkEnumFlag_HandleTreeList | DarkEnumFlag_NeedDarkTheme);
 	} else {
+		hbrBackground = AsPointer<HBRUSH, ULONG_PTR>(COLOR_3DFACE + 1);
 		param.theme = L"Explorer";
 		param.explorerTheme = L"Explorer";
 		param.flag = DarkEnumFlag_HandleTreeList;
@@ -1609,6 +1616,7 @@ void DarkMode_OnDarkModeChange(HWND hwnd) noexcept {
 	}
 
 	DarkMode_SetAppDarkMode(dark);
+	SetClassLongPtr(hwnd, GCLP_HBRBACKGROUND, AsInteger<LONG_PTR>(hbrBackground));
 	DarkMode_SetDarkTitleBar(hwnd, dark);
 	MsgThemeChanged(hwnd, 0, 0);
 	DarkMode_SetFileListViewTheme(hwndDirList, bFullRowSelect);
