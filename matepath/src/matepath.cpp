@@ -1031,7 +1031,7 @@ void CreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
 
 	cyReBarFrame = bIsAppThemed ? 0 : 2;
 	cyDriveBoxFrame = bIsAppThemed ? 0 : 2;
-	DarkMode_ApplyToBars(hwndToolbar, hwndStatus);
+	DarkMode_ApplyToBars(hwndToolbar, hwndReBar, hwndStatus);
 }
 
 void RecreateBars(HWND hwnd, HINSTANCE hInstance) noexcept {
@@ -2185,12 +2185,6 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 
 		case NM_CUSTOMDRAW:
 			return DarkMode_ToolbarCustomDraw(lParam);
-		}
-		break;
-
-	case IDC_REBAR:
-		if (pnmh->code == NM_CUSTOMDRAW) {
-			return DarkMode_RebarCustomDraw(lParam);
 		}
 		break;
 

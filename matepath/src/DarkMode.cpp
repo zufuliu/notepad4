@@ -1010,6 +1010,19 @@ LRESULT CALLBACK ResizeGripSubclass(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM 
 
 namespace { // Rebar, Toolbar
 
+LRESULT CALLBACK RebarSubclass(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) noexcept {
+	UNREFERENCED_PARAMETER(dwRefData);
+	if (umsg == WM_NCDESTROY) {
+		RemoveWindowSubclass(hwnd, RebarSubclass, uIdSubclass);
+	} else if (umsg == WM_ERASEBKGND && DarkMode_IsActive()) {
+		RECT rc{};
+		GetClientRect(hwnd, &rc);
+		FillRect(AsPointer<HDC>(wParam), &rc, GetDarkBrush(DarkBrush_DlgBackgroundBrush));
+		return TRUE;
+	}
+	return DefSubclassProc(hwnd, umsg, wParam, lParam);
+}
+
 LRESULT prePaintToolbarItem(LPNMTBCUSTOMDRAW lptbcd) noexcept {
 	// Set colors
 	lptbcd->hbrMonoDither = GetDarkBrush(DarkBrush_BackgroundBrush);
@@ -1111,17 +1124,6 @@ LRESULT postPaintToolbarItem(const NMTBCUSTOMDRAW *lptbcd) noexcept {
 
 COLORREF DarkMode_GetRebarBackColor() noexcept {
 	return DarkMode_IsActive()? static_cast<COLORREF>(DarkColor_DlgBackgroundColor) : GetSysColor(COLOR_3DFACE);
-}
-
-LRESULT DarkMode_RebarCustomDraw(LPARAM lParam) noexcept {
-	if (DarkMode_IsActive()) {
-		auto * const lpnmcd = AsPointer<LPNMCUSTOMDRAW>(lParam);
-		if (lpnmcd->dwDrawStage == CDDS_PREPAINT) {
-			FillRect(lpnmcd->hdc, &lpnmcd->rc, GetDarkBrush(DarkBrush_DlgBackgroundBrush));
-			return CDRF_SKIPDEFAULT;
-		}
-	}
-	return FALSE;
 }
 
 LRESULT DarkMode_ToolbarCustomDraw(LPARAM lParam) noexcept {
@@ -1626,8 +1628,9 @@ void DarkMode_OnDarkModeChange(HWND hwnd) noexcept {
 	EnumThreadWindows(GetCurrentThreadId(), RefreshTopLevelProc, AsInteger<LPARAM>(&param));
 }
 
-void DarkMode_ApplyToBars(HWND hwndToolbar, HWND hwndStatus) noexcept {
+void DarkMode_ApplyToBars(HWND hwndToolbar, HWND hwndReBar, HWND hwndStatus) noexcept {
 	if (DarkMode_IsActive()) {
+		SetWindowSubclass(hwndReBar, RebarSubclass, 0, 0);
 		COLORSCHEME scheme{};
 		scheme.dwSize = sizeof(COLORSCHEME);
 		scheme.clrBtnHighlight = DarkColor_BackgroundColor;
