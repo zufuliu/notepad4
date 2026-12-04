@@ -831,7 +831,7 @@ LRESULT CALLBACK ButtonSubclass(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 
 namespace { // StatusBar, ResizeGrip
 
-void paintStatusBar(HWND hwnd, HDC hdc) noexcept {
+void paintStatusBar(HWND hwnd, HDC hdc, const RECT &rcClient) noexcept {
 	struct {
 		int horizontal = 0; // horizontal not used
 		int vertical = 0;
@@ -846,9 +846,6 @@ void paintStatusBar(HWND hwnd, HDC hdc) noexcept {
 
 	SetBkMode(hdc, TRANSPARENT);
 	SetTextColor(hdc, DarkColor_TextColor);
-
-	RECT rcClient{};
-	GetClientRect(hwnd, &rcClient);
 	FillRect(hdc, &rcClient, GetDarkBrush(DarkBrush_BackgroundBrush));
 
 	const bool hasSizeGrip = !IsZoomed(hwndMain);
@@ -949,15 +946,19 @@ LRESULT CALLBACK StatusBarSubclass(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM l
 		NP2HeapFree(paint);
 	} else if (DarkMode_IsActive()) {
 		switch (umsg) {
-		case WM_ERASEBKGND:
+		case WM_ERASEBKGND: {
+			RECT rc{};
+			GetClientRect(hwnd, &rc);
+			FillRect(AsPointer<HDC>(wParam), &rc, GetDarkBrush(DarkBrush_BackgroundBrush));
 			return TRUE;
+		}
 
 		case WM_PAINT: {
 			PAINTSTRUCT ps{};
 			RECT rcClient{};
 			HDC hdc = BeginPaint(hwnd, &ps);
 			if (paint->BeginPaint(hwnd, hdc, ps, rcClient)) {
-				paintStatusBar(hwnd, paint->hMemDC);
+				paintStatusBar(hwnd, paint->hMemDC, rcClient);
 				paint->EndPaint(hdc, ps);
 			}
 			EndPaint(hwnd, &ps);

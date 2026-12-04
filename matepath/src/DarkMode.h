@@ -8,8 +8,8 @@ enum DialogRefData {
 	DialogRefData_DefaultPosition,
 	DialogRefData_CustomizeToolbar,
 	DialogRefData_ComboBoxEx, // not dialog
-	DialogRefData_ChooseColor,
 	DialogRefData_ChooseFont,
+	DialogRefData_ChooseColor,
 	DialogRefData_PropSheetPage,
 	DialogRefData_PropSheetMain,
 	DialogRefData_MaxValue,
