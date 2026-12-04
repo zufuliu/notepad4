@@ -831,7 +831,7 @@ LRESULT CALLBACK ButtonSubclass(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 
 namespace { // StatusBar, ResizeGrip
 
-void paintStatusBar(HWND hwnd, HDC hdc, const RECT &rcClient) noexcept {
+void paintStatusBar(HWND hwnd, HDC hdc, RECT &rcClient) noexcept {
 	struct {
 		int horizontal = 0; // horizontal not used
 		int vertical = 0;
