@@ -1147,6 +1147,8 @@ LRESULT DarkMode_ToolbarCustomDraw(LPARAM lParam) noexcept {
 	return FALSE;
 }
 
+#include "../../src/DarkToolbarRows.h"
+
 namespace { // Window
 
 HRESULT DarkDialogDrawItem(HWND hwnd, LPARAM lParam) noexcept {
@@ -1222,6 +1224,12 @@ HRESULT DarkDialogDrawItem(HWND hwnd, LPARAM lParam) noexcept {
 }
 
 LRESULT CALLBACK DarkDialogProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) noexcept {
+	if ((umsg == WM_SETTINGCHANGE || umsg == WM_SYSCOLORCHANGE)
+		&& dwRefData == DialogRefData_CustomizeToolbar) {
+		const LRESULT result = DefSubclassProc(hwnd, umsg, wParam, lParam);
+		RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+		return result;
+	}
 	if (umsg == WM_NCDESTROY) {
 		RemoveWindowSubclass(hwnd, DarkDialogProc, uIdSubclass);
 	} else if (DarkMode_IsActive()) {
@@ -1235,6 +1243,10 @@ LRESULT CALLBACK DarkDialogProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 			COLORREF back = DarkColor_DlgBackgroundColor;
 			COLORREF text = DarkColor_TextColor;
 			UINT index = DarkBrush_DlgBackgroundBrush;
+			if (umsg == WM_CTLCOLORLISTBOX && dwRefData == DialogRefData_CustomizeToolbar
+				&& UseSystemDialogColors()) {
+				break;
+			}
 			if (umsg == WM_CTLCOLOREDIT || umsg == WM_CTLCOLORLISTBOX) {
 				back = DarkColor_CtrlBackgroundColor;
 				index = DarkBrush_CtrlBackgroundBrush;
@@ -1292,10 +1304,13 @@ LRESULT CALLBACK DarkDialogProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 			break;
 
 		case WM_DRAWITEM:
-			if (dwRefData == DialogRefData_CustomizeToolbar || dwRefData == DialogRefData_ComboBoxEx) {
-				if (DarkDialogDrawItem(hwnd, lParam) == S_OK) {
+			if (dwRefData == DialogRefData_CustomizeToolbar && !UseSystemDialogColors()) {
+				if (DrawToolbarCustomizationRow(hwnd, *AsPointer<const DRAWITEMSTRUCT *>(lParam))
+					|| DarkDialogDrawItem(hwnd, lParam) == S_OK) {
 					return TRUE;
 				}
+			} else if (dwRefData == DialogRefData_ComboBoxEx && DarkDialogDrawItem(hwnd, lParam) == S_OK) {
+				return TRUE;
 			}
 			break;
 
@@ -1600,16 +1615,13 @@ NP2_noinline
 void DarkMode_OnDarkModeChange(HWND hwnd) noexcept {
 	const BOOL dark = DarkMode_IsActive();
 	DarkEnumParam param {};
-	HBRUSH hbrBackground;
 	if (dark) {
-		hbrBackground = GetDarkBrush(DarkBrush_BackgroundBrush);
 		param.theme = getDarkModeThemeName();
 		param.explorerTheme = L"DarkMode_Explorer";
 		param.textColor = DarkColor_ViewTextColor;
 		param.backColor = DarkColor_ViewBackgroundColor;
 		param.flag = DarkMode_SupportDarkTheme()? (DarkEnumFlag_Active | DarkEnumFlag_HandleTreeList) : (DarkEnumFlag_Active | DarkEnumFlag_HandleTreeList | DarkEnumFlag_NeedDarkTheme);
 	} else {
-		hbrBackground = AsPointer<HBRUSH, ULONG_PTR>(COLOR_3DFACE + 1);
 		param.theme = L"Explorer";
 		param.explorerTheme = L"Explorer";
 		param.flag = DarkEnumFlag_HandleTreeList;
@@ -1618,7 +1630,7 @@ void DarkMode_OnDarkModeChange(HWND hwnd) noexcept {
 	}
 
 	DarkMode_SetAppDarkMode(dark);
-	SetClassLongPtr(hwnd, GCLP_HBRBACKGROUND, AsInteger<LONG_PTR>(hbrBackground));
+	SetClassLongPtr(hwnd, GCLP_HBRBACKGROUND, AsInteger<LONG_PTR>(DarkMode_GetBackgroundBrush()));
 	DarkMode_SetDarkTitleBar(hwnd, dark);
 	MsgThemeChanged(hwnd, 0, 0);
 	DarkMode_SetFileListViewTheme(hwndDirList, bFullRowSelect);
