@@ -1119,6 +1119,51 @@ class IconDirectory:
 {entry}
 }}'''
 
+# https://www.libpng.org/pub/png/spec/
+# https://www.w3.org/TR/png-3/
+def check_png_chunks(path, buf):
+	sizeImage = len(buf)
+	if sizeImage < 8 + 3*16 or not buf.startswith(b'\x89PNG\r\n\x1A\n\x00\x00\x00\x0DIHDR'):
+		raise ValueError(f'{path} is not PNG image')
+
+	offset = 8 + 8 # png header and IHDR
+	# width, height = struct.unpack('>II', buf[offset:offset+8])
+	offset += 8
+	colorDepth = tuple(buf[offset:offset+5])
+	assert colorDepth == (8, 6, 0, 0, 0), colorDepth # RGBA 8-bit no interlace
+	offset += 5 + 4
+
+	required = {}
+	chunks = []
+	while offset < sizeImage:
+		length = struct.unpack('>I', buf[offset:offset+4])[0]
+		offset += 4
+		chunk_type = buf[offset:offset+4].decode('utf-8')
+		offset += 8 + length
+		if chunk_type not in ('IDAT', 'IEND') or chunk_type in required:
+			chunks.append(chunk_type)
+		else:
+			required[chunk_type] = length
+	return chunks
+
+def get_icon_png_data(path):
+	with open(path, 'rb') as fd:
+		buf = fd.read()
+	chunks = check_png_chunks(path, buf)
+	stream = io.BytesIO(buf)
+	image = Image.open(stream)
+	if chunks:
+		bmp = Bitmap.fromImage(image)
+		image = bmp.toImage()
+		stream = io.BytesIO()
+		image.save(stream, format='png')
+		sizeImage = len(buf)
+		buf = stream.getvalue()
+		print(f'\tdiscard chunks {path}: {' '.join(chunks)}, {image.width}x{image.height} {image.mode} {sizeImage} => {len(buf)}')
+		chunks = check_png_chunks(path, buf)
+		assert not chunks, chunks
+	return image, buf
+
 class Icon:
 	def __init__(self, imageType=IconCursorType.Icon):
 		self.directory = IconDirectory(imageType)
@@ -1180,17 +1225,12 @@ class Icon:
 		for path, colorDepth, hotspot in args:
 			index = _SupportedColorDepth.index(colorDepth)
 			if colorDepth == 'png':
-				with open(path, 'rb') as fd:
-					raw = fd.read()
-				stream = io.BytesIO(raw)
-				image = Image.open(stream)
-				if image.getpalette():
-					print(f'ERROR: {image.width}x{image.height} icon png with palette: {path}')
-				assert image.width == image.height, (path, image.width, image.height)
+				image, raw = get_icon_png_data(path)
+				assert image.width < 256 and image.height < 256, (path, image.width, image.height)
 				imageList[(image.width, image.height, index)] = (image, colorDepth, raw, hotspot)
 			else:
 				bmp = Bitmap.fromFileEx(path)
-				assert bmp.width == bmp.height and bmp.width < 256 and bmp.height < 256, (path, bmp.width, bmp.height)
+				assert bmp.width < 256 and bmp.height < 256, (path, bmp.width, bmp.height)
 				bmp = bmp.asIcon(colorDepth, method, threshold, backColor)
 				stream = io.BytesIO()
 				bmp.write(stream, iconFile=True)
