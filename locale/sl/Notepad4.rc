@@ -26,6 +26,7 @@
 LANGUAGE LANG_SLOVENIAN, SUBLANG_DEFAULT
 #pragma code_page(65001)
 
+#if !NP2_ENABLE_APP_LOCALIZATION_DLL
 /////////////////////////////////////////////////////////////////////////////
 //
 // RT_MANIFEST
@@ -50,7 +51,6 @@ IDI_RUN                 ICON                    "..\\..\\res\\Run_min.ico"
 IDI_STYLES              ICON                    "..\\..\\res\\Styles_min.ico"
 #endif
 
-#if !NP2_ENABLE_APP_LOCALIZATION_DLL
 /////////////////////////////////////////////////////////////////////////////
 //
 // Bitmap
@@ -2136,6 +2136,7 @@ END
 
 
 
+#if !NP2_ENABLE_APP_LOCALIZATION_DLL
 #ifndef APSTUDIO_INVOKED
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -2144,4 +2145,5 @@ END
 #include "../../src/Notepad4.ver"
 /////////////////////////////////////////////////////////////////////////////
 #endif    // not APSTUDIO_INVOKED
+#endif // NP2_ENABLE_APP_LOCALIZATION_DLL
 

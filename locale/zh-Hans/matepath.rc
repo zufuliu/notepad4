@@ -24,6 +24,7 @@
 LANGUAGE LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED
 #pragma code_page(65001)
 
+#if !NP2_ENABLE_APP_LOCALIZATION_DLL
 /////////////////////////////////////////////////////////////////////////////
 //
 // RT_MANIFEST
@@ -60,7 +61,6 @@ IDI_CROSS1              ICON                    "..\\..\\matepath\\res\\Cross1_m
 IDI_CROSS2              ICON                    "..\\..\\matepath\\res\\Cross2_min.ico"
 #endif
 
-#if !NP2_ENABLE_APP_LOCALIZATION_DLL
 /////////////////////////////////////////////////////////////////////////////
 //
 // Bitmap
@@ -647,6 +647,7 @@ END
 
 
 
+#if !NP2_ENABLE_APP_LOCALIZATION_DLL
 #ifndef APSTUDIO_INVOKED
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -655,4 +656,5 @@ END
 #include "../../matepath/src/matepath.ver"
 /////////////////////////////////////////////////////////////////////////////
 #endif    // not APSTUDIO_INVOKED
+#endif // NP2_ENABLE_APP_LOCALIZATION_DLL
 

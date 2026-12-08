@@ -4280,8 +4280,9 @@ static INT_PTR CALLBACK Style_ConfigDlgProc(HWND hwnd, UINT umsg, WPARAM wParam,
 		MultilineEditSetup(hwnd, IDC_STYLEVALUE_DEFAULT);
 		SendDlgItemMessage(hwnd, IDC_STYLEEDIT, EM_LIMITTEXT, MAX_LEXER_STYLE_EDIT_SIZE - 1, 0);
 
-		MakeBitmapButton(hwnd, IDC_PREVSTYLE, g_exeInstance, IDB_PREV16);
-		MakeBitmapButton(hwnd, IDC_NEXTSTYLE, g_exeInstance, IDB_NEXT16);
+		HINSTANCE iconInstance = g_exeInstance;
+		MakeBitmapButton(hwnd, IDC_PREVSTYLE, iconInstance, IDB_PREV16);
+		MakeBitmapButton(hwnd, IDC_NEXTSTYLE, iconInstance, IDB_NEXT16);
 
 		// Setup title font
 		HFONT hFontTitle = GetWindowFont(hwnd);
@@ -4652,11 +4653,12 @@ static INT_PTR CALLBACK Style_ConfigDlgProc(HWND hwnd, UINT umsg, WPARAM wParam,
 
 				COLORREF cr = UINT_MAX;
 				Style_StrGetForeColor(tch, &cr);
-				MakeColorPickButton(hwnd, IDC_STYLEFORE, g_exeInstance, cr);
+				HINSTANCE iconInstance = g_exeInstance;
+				MakeColorPickButton(hwnd, IDC_STYLEFORE, iconInstance, cr);
 
 				cr = UINT_MAX;
 				Style_StrGetBackColor(tch, &cr);
-				MakeColorPickButton(hwnd, IDC_STYLEBACK, g_exeInstance, cr);
+				MakeColorPickButton(hwnd, IDC_STYLEBACK, iconInstance, cr);
 			}
 			break;
 

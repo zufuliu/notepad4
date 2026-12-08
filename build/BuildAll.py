@@ -1,5 +1,6 @@
 import sys
 import os.path
+import re
 import time
 import shutil
 import subprocess
@@ -179,6 +180,8 @@ def restore_resource_include_path(path, matepath):
 		# resource path
 		doc = doc.replace(r'..\\..\\res', r'..\\res')
 
+	doc = re.sub(r'^(#if\s+!NP2_ENABLE_APP_LOCALIZATION_DLL)', r'//\1', doc, flags=re.MULTILINE)
+	doc = re.sub(r'^(#endif\s*//\s*NP2_ENABLE_APP_LOCALIZATION_DLL)', r'//\1', doc, flags=re.MULTILINE)
 	with open(path, 'w', encoding='utf-8', newline='\n') as fd:
 		fd.write(doc)
 

@@ -1162,28 +1162,33 @@ INT_PTR OptionsPropSheet(HWND hwnd, HINSTANCE hInstance) noexcept {
 
 	memset(&psh, 0, sizeof(PROPSHEETHEADER));
 	memset(psp, 0, sizeof(psp));
+#if NP2_ENABLE_APP_LOCALIZATION_DLL
+	HINSTANCE iconInstance = g_exeInstance;
+#else
+	HINSTANCE iconInstance = hInstance;
+#endif
 
 	psp[0].dwSize      = sizeof(PROPSHEETPAGE);
 	psp[0].dwFlags     = PSP_DLGINDIRECT;
-	psp[0].hInstance   = hInstance;
+	psp[0].hInstance   = iconInstance;
 	psp[0].pResource   = LoadThemedDialogTemplate(MAKEINTRESOURCE(IDPP_GENERAL), hInstance);
 	psp[0].pfnDlgProc  = GeneralPageProc;
 
 	psp[1].dwSize      = sizeof(PROPSHEETPAGE);
 	psp[1].dwFlags     = PSP_DLGINDIRECT;
-	psp[1].hInstance   = hInstance;
+	psp[1].hInstance   = iconInstance;
 	psp[1].pResource   = LoadThemedDialogTemplate(MAKEINTRESOURCE(IDPP_ADVANCED), hInstance);
 	psp[1].pfnDlgProc  = AdvancedPageProc;
 
 	psp[2].dwSize      = sizeof(PROPSHEETPAGE);
 	psp[2].dwFlags     = PSP_DLGINDIRECT;
-	psp[2].hInstance   = hInstance;
+	psp[2].hInstance   = iconInstance;
 	psp[2].pResource   = LoadThemedDialogTemplate(MAKEINTRESOURCE(IDPP_ITEMS), hInstance);
 	psp[2].pfnDlgProc  = ItemsPageProc;
 
 	psp[3].dwSize      = sizeof(PROPSHEETPAGE);
 	psp[3].dwFlags     = PSP_DLGINDIRECT;
-	psp[3].hInstance   = hInstance;
+	psp[3].hInstance   = iconInstance;
 	psp[3].pResource   = LoadThemedDialogTemplate(MAKEINTRESOURCE(IDPP_PROG), hInstance);
 	psp[3].pfnDlgProc  = ProgPageProc;
 

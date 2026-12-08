@@ -24,6 +24,7 @@
 LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 #pragma code_page(65001)
 
+//#if !NP2_ENABLE_APP_LOCALIZATION_DLL
 /////////////////////////////////////////////////////////////////////////////
 //
 // RT_MANIFEST
@@ -60,7 +61,6 @@ IDI_CROSS1              ICON                    "..\\res\\Cross1_min.ico"
 IDI_CROSS2              ICON                    "..\\res\\Cross2_min.ico"
 #endif
 
-//#if !NP2_ENABLE_APP_LOCALIZATION_DLL
 /////////////////////////////////////////////////////////////////////////////
 //
 // Bitmap
@@ -646,7 +646,7 @@ END
 /////////////////////////////////////////////////////////////////////////////
 
 
-
+//#if !NP2_ENABLE_APP_LOCALIZATION_DLL
 #ifndef APSTUDIO_INVOKED
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -655,4 +655,5 @@ END
 #include "matepath.ver"
 /////////////////////////////////////////////////////////////////////////////
 #endif    // not APSTUDIO_INVOKED
+//#endif // NP2_ENABLE_APP_LOCALIZATION_DLL
 

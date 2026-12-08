@@ -703,7 +703,11 @@ BOOL InitApplication(HINSTANCE hInstance) noexcept {
 	wc.cbClsExtra	 = 0;
 	wc.cbWndExtra	 = 0;
 	wc.hInstance	 = hInstance;
+#if NP2_ENABLE_APP_LOCALIZATION_DLL
+	wc.hIcon		 = LoadIcon(g_exeInstance, MAKEINTRESOURCE(IDR_MAINWND));
+#else
 	wc.hIcon		 = LoadIcon(hInstance, MAKEINTRESOURCE(IDR_MAINWND));
+#endif
 	wc.hCursor		 = LoadCursor(nullptr, IDC_ARROW);
 	wc.hbrBackground = DarkMode_GetBackgroundBrush();
 	wc.lpszMenuName	 = MAKEINTRESOURCE(IDR_MAINWND);

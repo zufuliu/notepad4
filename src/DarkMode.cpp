@@ -21,7 +21,7 @@ https://github.com/zufuliu/notepad4-test/tree/main/darkmode
 #include <vsstyle.h>
 #include <vssym32.h>
 #include <dlgs.h>
-// #include "config.h"
+#include "config.h"
 #include "Sci_Position.h"
 #include "Helpers.h"
 #include "DarkMode.h"
@@ -1442,7 +1442,7 @@ BOOL CALLBACK RefreshTopLevelProc(HWND hwnd, LPARAM lParam) noexcept {
 	if (hwnd != hwndMain && (GetWindowStyle(hwnd) & WS_DLGFRAME)) {
 		DWORD_PTR dwRefData = 0;
 		const BOOL managed = GetWindowSubclass(hwnd, DarkDialogProc, 0, &dwRefData);
-		if (managed || GetWindowInstance(hwnd) == g_hInstance) {
+		if (managed || GetWindowInstance(hwnd) == g_exeInstance) {
 			if (!managed) {
 				SetWindowSubclass(hwnd, DarkDialogProc, 0, dwRefData);
 			}

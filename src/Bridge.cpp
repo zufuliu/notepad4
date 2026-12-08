@@ -559,7 +559,8 @@ static UINT_PTR CALLBACK PageSetupHook(HWND hwnd, UINT uiMsg, WPARAM wParam, LPA
 }
 
 void EditPrintSetup(HWND hwndOwner) noexcept {
-	DLGTEMPLATE *pDlgTemplate = LoadThemedDialogTemplate(MAKEINTRESOURCE(IDD_PAGESETUP), g_hInstance);
+	HINSTANCE hInstance = g_hInstance;
+	DLGTEMPLATE *pDlgTemplate = LoadThemedDialogTemplate(MAKEINTRESOURCE(IDD_PAGESETUP), hInstance);
 
 	PAGESETUPDLG pdlg;
 	memset(&pdlg, 0, sizeof(PAGESETUPDLG));
@@ -568,7 +569,7 @@ void EditPrintSetup(HWND hwndOwner) noexcept {
 	pdlg.lpfnPageSetupHook = PageSetupHook;
 	pdlg.hPageSetupTemplate = pDlgTemplate;
 	pdlg.hwndOwner = hwndOwner;
-	pdlg.hInstance = g_hInstance;
+	pdlg.hInstance = hInstance;
 
 	EditPrintInit();
 	if (pageSetupMargin.left != 0 || pageSetupMargin.right != 0 || pageSetupMargin.top != 0 || pageSetupMargin.bottom != 0) {
