@@ -1160,6 +1160,7 @@ def get_icon_png_data(path):
 		sizeImage = len(buf)
 		buf = stream.getvalue()
 		print(f'\tdiscard chunks {path}: {' '.join(chunks)}, {image.width}x{image.height} {image.mode} {sizeImage} => {len(buf)}')
+		assert sizeImage >= len(buf), (sizeImage, len(buf))
 		chunks = check_png_chunks(path, buf)
 		assert not chunks, chunks
 	return image, buf
@@ -1226,7 +1227,7 @@ class Icon:
 			index = _SupportedColorDepth.index(colorDepth)
 			if colorDepth == 'png':
 				image, raw = get_icon_png_data(path)
-				assert image.width < 256 and image.height < 256, (path, image.width, image.height)
+				assert image.width <= 256 and image.height <= 256, (path, image.width, image.height)
 				imageList[(image.width, image.height, index)] = (image, colorDepth, raw, hotspot)
 			else:
 				bmp = Bitmap.fromFileEx(path)

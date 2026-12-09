@@ -1183,7 +1183,7 @@ HRESULT DarkDialogDrawItem(HWND hwnd, LPARAM lParam) noexcept {
 	constexpr BYTE darkBack = GetRValue(DarkColor_CtrlBackgroundColor);
 	const UINT darkText = ((native.itemState & ODS_DISABLED)? GetRValue(DarkColor_DisabledTextColor) : GetRValue(DarkColor_TextColor)) - darkBack;
 	BYTE colorMap[256];
-	UINT increment = 128;
+	UINT increment = 255;
 #if defined(__clang__)
 	#pragma clang loop vectorize(disable)
 #elif defined(__GNUC__)
