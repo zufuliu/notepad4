@@ -168,43 +168,6 @@ constexpr D2D1_TEXT_ANTIALIAS_MODE DWriteMapFontQuality(FontQuality extraFontFla
 	return static_cast<D2D1_TEXT_ANTIALIAS_MODE>((mask >> (2 * static_cast<int>(extraFontFlag & FontQuality::QualityMask))) & 3);
 }
 
-bool GetDWriteFontProperties(const LOGFONTW &lf, std::wstring &wsFamily,
-	DWRITE_FONT_WEIGHT &weight, DWRITE_FONT_STYLE &style, DWRITE_FONT_STRETCH &stretch) {
-	bool success = false;
-	if (gdiInterop) {
-		ComPtr<IDWriteFont> font;
-		HRESULT hr = gdiInterop->CreateFontFromLOGFONT(&lf, font.GetAddressOf());
-		if (SUCCEEDED(hr)) {
-			weight = font->GetWeight();
-			style = font->GetStyle();
-			stretch = font->GetStretch();
-
-			ComPtr<IDWriteFontFamily> family;
-			hr = font->GetFontFamily(family.GetAddressOf());
-			if (SUCCEEDED(hr)) {
-				ComPtr<IDWriteLocalizedStrings> names;
-				hr = family->GetFamilyNames(names.GetAddressOf());
-				if (SUCCEEDED(hr)) {
-					UINT32 index = 0;
-					BOOL exists = false;
-					names->FindLocaleName(L"en-us", &index, &exists);
-					if (!exists) {
-						index = 0;
-					}
-
-					UINT32 length = 0;
-					names->GetStringLength(index, &length);
-
-					wsFamily.resize(length + 1);
-					names->GetString(index, wsFamily.data(), length + 1);
-					success = wsFamily[0] != L'\0';
-				}
-			}
-		}
-	}
-	return success;
-}
-
 }
 
 namespace Scintilla::Internal {
@@ -221,28 +184,57 @@ FontWin::FontWin(const FontParameters &fp) {
 	if (fp.technology == Technology::Default) {
 		hfont = ::CreateFontIndirectW(&lf);
 	} else {
-		std::wstring wsFamily;
+		WCHAR wsFamily[LF_FACESIZE]; // family name is typeface name prefix
+		LPCWSTR familyName = lf.lfFaceName;
 		DWRITE_FONT_WEIGHT weight = static_cast<DWRITE_FONT_WEIGHT>(fp.weight);
 		DWRITE_FONT_STYLE style = fp.italic ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL;
 		DWRITE_FONT_STRETCH stretch = static_cast<DWRITE_FONT_STRETCH>(fp.stretch);
 		// font weight is already validated inside Style_StrGetFontWeight()
-		if (!GetDWriteFontProperties(lf, wsFamily, weight, style, stretch)) {
-			wsFamily = WStringFromUTF8(fp.faceName);
+		if (gdiInterop) {
+			ComPtr<IDWriteFont> font;
+			HRESULT hr = gdiInterop->CreateFontFromLOGFONT(&lf, font.GetAddressOf());
+			if (SUCCEEDED(hr)) {
+				weight = font->GetWeight();
+				style = font->GetStyle();
+				stretch = font->GetStretch();
+
+				ComPtr<IDWriteFontFamily> family;
+				hr = font->GetFontFamily(family.GetAddressOf());
+				if (SUCCEEDED(hr)) {
+					ComPtr<IDWriteLocalizedStrings> names;
+					hr = family->GetFamilyNames(names.GetAddressOf());
+					if (SUCCEEDED(hr)) {
+						UINT32 index = 0;
+						BOOL exists = false;
+						names->FindLocaleName(L"en-us", &index, &exists);
+						if (!exists) {
+							index = 0;
+						}
+
+						memset(wsFamily, 0, sizeof(int));
+						names->GetString(index, wsFamily, LF_FACESIZE);
+						if (wsFamily[0] != L'\0') {
+							familyName = wsFamily;
+						}
+					}
+				}
+			}
 		}
 
-		const std::wstring wsLocale = WStringFromUTF8(fp.localeName);
+		WCHAR wsLocale[LOCALE_NAME_MAX_LENGTH];
+		UTF16FromUTF8(fp.localeName, wsLocale, LOCALE_NAME_MAX_LENGTH);
 		const FLOAT fHeight = static_cast<FLOAT>(fp.size);
-		HRESULT hr = pIDWriteFactory->CreateTextFormat(wsFamily.c_str(), nullptr,
-			weight, style, stretch, fHeight, wsLocale.c_str(), pTextFormat.GetAddressOf());
+		HRESULT hr = pIDWriteFactory->CreateTextFormat(familyName, nullptr,
+			weight, style, stretch, fHeight, wsLocale, pTextFormat.GetAddressOf());
 		if (hr == E_INVALIDARG) {
 			// Possibly a bad locale name like "/" so try "en-us".
-			hr = pIDWriteFactory->CreateTextFormat(wsFamily.c_str(), nullptr,
+			hr = pIDWriteFactory->CreateTextFormat(familyName, nullptr,
 					weight, style, stretch, fHeight, L"en-us", pTextFormat.ReleaseAndGetAddressOf());
 		}
 		if (SUCCEEDED(hr)) {
 			pTextFormat->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-
-			if (const TextLayout pTextLayout = LayoutCreate(L"X", pTextFormat.Get())) {
+			constexpr WCHAR text[2] = {L'X', L'\0'};
+			if (const TextLayout pTextLayout = LayoutCreate({text, 1}, pTextFormat.Get())) {
 				constexpr int maxLines = 2;
 				DWRITE_LINE_METRICS lineMetrics[maxLines]{};
 				UINT32 lineCount = 0;
