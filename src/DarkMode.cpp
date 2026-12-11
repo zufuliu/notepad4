@@ -1181,9 +1181,11 @@ HRESULT DarkDialogDrawItem(HWND hwnd, LPARAM lParam) noexcept {
 
 	// Map the native color coverage onto the dialog's neutral dark palette.
 	constexpr BYTE darkBack = GetRValue(DarkColor_CtrlBackgroundColor);
-	const UINT darkText = ((native.itemState & ODS_DISABLED)? GetRValue(DarkColor_DisabledTextColor) : GetRValue(DarkColor_TextColor)) - darkBack;
+	constexpr UINT normal = (GetRValue(DarkColor_TextColor) - darkBack)*0x0101;
+	constexpr UINT disabled = (GetRValue(DarkColor_DisabledTextColor) - darkBack)*0x0101;
+	const UINT darkText = (native.itemState & ODS_DISABLED)? disabled : normal;
 	BYTE colorMap[256];
-	UINT increment = 255;
+	UINT increment = (darkBack << 16) + 0x80*0x0101;
 #if defined(__clang__)
 	#pragma clang loop vectorize(disable)
 #elif defined(__GNUC__)
@@ -1191,7 +1193,7 @@ HRESULT DarkDialogDrawItem(HWND hwnd, LPARAM lParam) noexcept {
 #endif
 	for (UINT i = 0; i < COUNTOF(colorMap); i++) {
 		// set colorMap[0xFF ^ i] instead of colorMap[i] to prevent auto vectorize generate large code
-		colorMap[0xFF - i] = static_cast<BYTE>(darkBack + (increment >> 8));
+		colorMap[0xFF - i] = static_cast<BYTE>(increment >> 16);
 		increment += darkText;
 	}
 

@@ -61,6 +61,18 @@ inline uint32_t ColorToBGRAHex(uint32_t color) noexcept {
 
 // see https://docs.microsoft.com/en-us/windows/win32/uxguide/vis-icons#size-requirements
 // we can process 4 pixels at a time for all our bitmap (even after DPI scaling).
+/*
+uint16_t value / 255
+	= (value * 0x8081) >> (16 + 7)
+	= ((value + 1) * 0x101) >> 16
+	= ((value + 1) + ((value + 1) >> 8)) >> 8
+	=> (value + 128) >> 8
+uint16_t (value + 127) / 255
+	= ((value + 127) * 0x8081) >> (16 + 7)
+	= ((value + 128) * 0x101) >> 16
+	= ((value + 128) + ((value + 128) >> 8)) >> 8
+	=> (value + 255) >> 8
+*/
 
 #if NP2_USE_SSE2
 inline __m128i mm_div_epu16_by_255(__m128i i16x8) noexcept {
