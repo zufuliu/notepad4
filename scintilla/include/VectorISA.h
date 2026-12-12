@@ -209,7 +209,7 @@ inline uint32_t loadle_u32(const void *ptr) noexcept {
 }
 
 #if NP2_USE_AVX2
-inline uint32_t loadbe_u32(const void *ptr) noexcept {
+static inline uint32_t loadbe_u32(const void *ptr) noexcept {
 #if defined(__GNUC__)
 	return __builtin_bswap32(loadle_u32(ptr));
 #else
@@ -229,7 +229,7 @@ inline uint32_t loadbe_u32(const void *ptr) noexcept {
 #define bit_zero_high_u64(x, index)	_bzhi_u64((x), (index))
 #else
 
-inline uint32_t loadbe_u32(const void *ptr) noexcept {
+static inline uint32_t loadbe_u32(const void *ptr) noexcept {
 	return bswap32(loadle_u32(ptr));
 }
 
@@ -281,13 +281,13 @@ inline bool BitTestEx(const uint32_t *start, uint32_t value) noexcept {
 
 namespace np2 {
 inline auto ctz(uint32_t x) noexcept { return np2_ctz(x); }
-inline auto clz(uint32_t x) noexcept { return np2_clz(x); }
+static inline auto clz(uint32_t x) noexcept { return np2_clz(x); }
 inline auto bsr(uint32_t x) noexcept { return np2_bsr(x); }
-inline auto popcount(uint32_t x) noexcept { return np2_popcount(x); }
+static inline auto popcount(uint32_t x) noexcept { return np2_popcount(x); }
 #if defined(_WIN64)
 inline auto ctz(uint64_t x) noexcept { return np2_ctz64(x); }
-inline auto clz(uint64_t x) noexcept { return np2_clz64(x); }
+static inline auto clz(uint64_t x) noexcept { return np2_clz64(x); }
 inline auto bsr(uint64_t x) noexcept { return np2_bsr64(x); }
-inline auto popcount(uint64_t x) noexcept { return np2_popcount64(x); }
+static inline auto popcount(uint64_t x) noexcept { return np2_popcount64(x); }
 #endif
 }

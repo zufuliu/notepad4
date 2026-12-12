@@ -32,6 +32,9 @@
 #include "SciCall.h"
 #include "VectorISA.h"
 #include "config.h"
+#if defined(NP2_RUNTIME_SIMD)
+#include "simd/Simd.h"
+#endif
 #include "Helpers.h"
 #include "DarkMode.h"
 #include "Notepad4.h"
@@ -505,6 +508,9 @@ static LONG WINAPI TopLevelHandler(EXCEPTION_POINTERS *ep) {
 }
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLine, int nShowCmd) {
+#if defined(NP2_RUNTIME_SIMD)
+	InitSimdFunctions();
+#endif
 	UNREFERENCED_PARAMETER(hPrevInstance);
 	UNREFERENCED_PARAMETER(lpCmdLine);
 	// HANDLE startEvent = OpenEventW(EVENT_MODIFY_STATE, TRUE, L"startup-time-event");
