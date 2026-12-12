@@ -1143,6 +1143,8 @@ LRESULT DarkMode_ToolbarCustomDraw(LPARAM lParam) noexcept {
 	return FALSE;
 }
 
+#include "DarkToolbarRows.h"
+
 namespace { // Window
 
 constexpr UINT cmbFontColor = cmb4;
@@ -1233,37 +1235,78 @@ HRESULT DarkDialogDrawItem(HWND hwnd, LPARAM lParam) noexcept {
 	return EndBufferedPaint(paint, TRUE);
 }
 
-HRESULT DrawChooseFontSample(HWND dialog) noexcept {
+void DrawChooseFontSample(HWND dialog, const RECT *paintRect = nullptr) noexcept {
 	HWND hwndSample = GetDlgItem(dialog, stcFontSample);
+	RECT rect{};
+	if (!hwndSample || !GetWindowRect(hwndSample, &rect)) {
+		return;
+	}
+	MapWindowPoints(nullptr, dialog, reinterpret_cast<POINT *>(&rect), 2);
+	RECT clip = rect;
+	if (paintRect && !IntersectRect(&clip, &rect, paintRect)) {
+		return;
+	}
+	if (SendDlgItemMessage(dialog, cmb1, CB_GETCURSEL, 0, 0) == CB_ERR
+		|| SendDlgItemMessage(dialog, cmb2, CB_GETCURSEL, 0, 0) == CB_ERR) {
+		// A pending edit keeps the previous sample until Windows repaints it.
+		if (paintRect) {
+			if (HDC dc = GetDC(dialog)) {
+				FillRect(dc, &clip, GetDarkBrush(DarkBrush_CtrlBackgroundBrush));
+				ReleaseDC(dialog, dc);
+			}
+		}
+		return;
+	}
 	WCHAR text[64];
 	if (const int textLen = GetWindowText(hwndSample, text, COUNTOF(text))) {
-		LOGFONT lf;
-		memset(&lf, 0, LF_FACESIZE); // offsetof(LOGFONT, lfFaceName) + sizeof(LONG)
+		LOGFONT lf{};
 		SendMessage(dialog, WM_CHOOSEFONT_GETLOGFONT, 0, AsInteger<LPARAM>(&lf));
-		if (HFONT previewFont = CreateFontIndirect(&lf)) {
-			RECT rect{};
-			GetWindowRect(hwndSample, &rect);
-			MapWindowPoints(nullptr, dialog, reinterpret_cast<POINT *>(&rect), 2);
+		if (HFONT previewFont = lf.lfFaceName[0] ? CreateFontIndirect(&lf) : nullptr) {
 			HWND hwndColor = GetDlgItem(dialog, cmbFontColor);
 			const auto selection = SendMessage(hwndColor, CB_GETCURSEL, 0, 0);
-			const auto textColor = static_cast<COLORREF>(SendMessage(hwndColor, CB_GETITEMDATA, selection, 0));
-			PAINTSTRUCT ps{};
-			HDC hdc = BeginPaint(dialog, &ps);
-			HFONT hOldFont = SelectFont(hdc, previewFont);
-			SetBkMode(hdc, TRANSPARENT);
-			SetTextColor(hdc, textColor);
-			FillRect(hdc, &rect, GetDarkBrush(DarkBrush_CtrlBackgroundBrush));
-			DrawText(hdc, text, textLen, &rect, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX);
-			SelectFont(hdc, hOldFont);
-			EndPaint(dialog, &ps);
+			auto textColor = selection == CB_ERR ? CLR_INVALID
+				: static_cast<COLORREF>(SendMessage(hwndColor, CB_GETITEMDATA, selection, 0));
+			if (textColor > RGB(255, 255, 255)) {
+				textColor = DarkColor_TextColor;
+			}
+			if (HDC hdc = GetDC(dialog)) {
+				IntersectClipRect(hdc, clip.left, clip.top, clip.right, clip.bottom);
+				HFONT hOldFont = SelectFont(hdc, previewFont);
+				FONTSIGNATURE signature{};
+				// Keep native rendering for script-specific samples.
+				if (GetTextCharsetInfo(hdc, &signature, 0) == ANSI_CHARSET && (signature.fsUsb[0] & 1)) {
+					SetBkMode(hdc, TRANSPARENT);
+					FillRect(hdc, &rect, GetDarkBrush(DarkBrush_CtrlBackgroundBrush));
+					constexpr UINT format = DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX;
+					const int brightness = 299*GetRValue(textColor) + 587*GetGValue(textColor) + 114*GetBValue(textColor);
+					if (brightness < 120000) {
+						// Keep dark samples visible without changing the chosen color.
+						SetTextColor(hdc, DarkColor_DisabledTextColor);
+						constexpr POINT offsets[] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+						for (const POINT offset : offsets) {
+							RECT outline = rect;
+							OffsetRect(&outline, offset.x, offset.y);
+							DrawText(hdc, text, textLen, &outline, format);
+						}
+					}
+					SetTextColor(hdc, textColor);
+					DrawText(hdc, text, textLen, &rect, format);
+				}
+				SelectFont(hdc, hOldFont);
+				ReleaseDC(dialog, hdc);
+			}
 			DeleteObject(previewFont);
-			return S_OK;
 		}
 	}
-	return S_FALSE;
 }
 
 LRESULT CALLBACK DarkDialogProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) noexcept {
+	if ((umsg == WM_SETTINGCHANGE || umsg == WM_SYSCOLORCHANGE)
+		&& (dwRefData == DialogRefData_ChooseFont || dwRefData == DialogRefData_CustomizeToolbar)) {
+		const LRESULT result = DefSubclassProc(hwnd, umsg, wParam, lParam);
+		RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+		return result;
+	}
 	if (umsg == WM_NCDESTROY) {
 		RemoveWindowSubclass(hwnd, DarkDialogProc, uIdSubclass);
 	} else if (DarkMode_IsActive()) {
@@ -1277,6 +1320,11 @@ LRESULT CALLBACK DarkDialogProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 			COLORREF back = DarkColor_DlgBackgroundColor;
 			COLORREF text = DarkColor_TextColor;
 			UINT index = DarkBrush_DlgBackgroundBrush;
+			if (umsg == WM_CTLCOLORLISTBOX
+				&& (dwRefData == DialogRefData_ChooseFont || dwRefData == DialogRefData_CustomizeToolbar)
+				&& UseSystemDialogColors()) {
+				break;
+			}
 			if (umsg == WM_CTLCOLOREDIT || umsg == WM_CTLCOLORLISTBOX) {
 				back = DarkColor_CtrlBackgroundColor;
 				index = DarkBrush_CtrlBackgroundBrush;
@@ -1310,6 +1358,13 @@ LRESULT CALLBACK DarkDialogProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 			return TRUE;
 
 		case WM_PAINT:
+			if (dwRefData == DialogRefData_ChooseFont && !UseSystemDialogColors()) {
+				RECT update{};
+				GetUpdateRect(hwnd, &update, FALSE);
+				const LRESULT result = DefSubclassProc(hwnd, umsg, wParam, lParam);
+				DrawChooseFontSample(hwnd, &update);
+				return result;
+			}
 			if (dwRefData == DialogRefData_MessageBox) {
 				PAINTSTRUCT ps{};
 				HDC hdc = BeginPaint(hwnd, &ps);
@@ -1328,14 +1383,24 @@ LRESULT CALLBACK DarkDialogProc(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 				EndPaint(hwnd, &ps);
 				return 0;
 			}
-			if (dwRefData == DialogRefData_ChooseFont && DrawChooseFontSample(hwnd) == S_OK) {
-				return 0;
+			break;
+
+		case WM_COMMAND:
+			if (dwRefData == DialogRefData_ChooseFont && !UseSystemDialogColors()
+				&& ((LOWORD(wParam) >= cmb1 && LOWORD(wParam) <= cmb5)
+					|| LOWORD(wParam) == chx1 || LOWORD(wParam) == chx2)) {
+				const LRESULT result = DefSubclassProc(hwnd, umsg, wParam, lParam);
+				DrawChooseFontSample(hwnd);
+				return result;
 			}
 			break;
 
 		case WM_DRAWITEM:
-			if (dwRefData == DialogRefData_CustomizeToolbar || dwRefData == DialogRefData_ChooseFont) {
-				if (DarkDialogDrawItem(hwnd, lParam) == S_OK) {
+			if ((dwRefData == DialogRefData_CustomizeToolbar || dwRefData == DialogRefData_ChooseFont)
+				&& !UseSystemDialogColors()) {
+				if ((dwRefData == DialogRefData_CustomizeToolbar
+					&& DrawToolbarCustomizationRow(hwnd, *AsPointer<const DRAWITEMSTRUCT *>(lParam)))
+					|| DarkDialogDrawItem(hwnd, lParam) == S_OK) {
 					return TRUE;
 				}
 			}
@@ -1640,16 +1705,13 @@ NP2_noinline
 void DarkMode_OnDarkModeChange(HWND hwnd) noexcept {
 	const BOOL dark = DarkMode_IsActive();
 	DarkEnumParam param {};
-	HBRUSH hbrBackground;
 	if (dark) {
-		hbrBackground = GetDarkBrush(DarkBrush_BackgroundBrush);
 		param.theme = getDarkModeThemeName();
 		param.explorerTheme = L"DarkMode_Explorer";
 		param.textColor = DarkColor_ViewTextColor;
 		param.backColor = DarkColor_ViewBackgroundColor;
 		param.flag = DarkMode_SupportDarkTheme()? (DarkEnumFlag_Active | DarkEnumFlag_HandleTreeList) : (DarkEnumFlag_Active | DarkEnumFlag_HandleTreeList | DarkEnumFlag_NeedDarkTheme);
 	} else {
-		hbrBackground = AsPointer<HBRUSH, ULONG_PTR>(COLOR_3DFACE + 1);
 		param.theme = L"Explorer";
 		param.explorerTheme = L"Explorer";
 		param.flag = DarkEnumFlag_HandleTreeList;
@@ -1658,7 +1720,7 @@ void DarkMode_OnDarkModeChange(HWND hwnd) noexcept {
 	}
 
 	DarkMode_SetAppDarkMode(dark);
-	SetClassLongPtr(hwnd, GCLP_HBRBACKGROUND, AsInteger<LONG_PTR>(hbrBackground));
+	SetClassLongPtr(hwnd, GCLP_HBRBACKGROUND, AsInteger<LONG_PTR>(DarkMode_GetBackgroundBrush()));
 	DarkMode_SetDarkTitleBar(hwnd, dark);
 	MsgThemeChanged(hwnd, 0, 0);
 	SetWindowTheme(hwndEdit, param.explorerTheme, nullptr);
