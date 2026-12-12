@@ -87,6 +87,13 @@ private:
 	[[nodiscard]] bool MaintainingLineCharacterIndex() const noexcept;
 	/// Actions without undo
 	void BasicInsertString(Sci::Position position, const char *s, Sci::Position insertLength);
+#if defined(NP2_RUNTIME_SIMD)
+	friend struct EditorSimd;
+	decltype(BasicInsertString) BasicInsertStringSSE2;
+	decltype(BasicInsertString) BasicInsertStringAVX2;
+	static decltype(&CellBuffer::BasicInsertString) insertStringImpl;
+#endif
+	void InsertTextAndStyle(Sci::Position position, const char *s, Sci::Position insertLength);
 	void BasicDeleteChars(Sci::Position position, Sci::Position deleteLength);
 
 public:

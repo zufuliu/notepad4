@@ -770,6 +770,13 @@ public:
 	Sci::Position BraceMatch(Sci::Position position, Sci::Position startPos) const noexcept;
 
 private:
+#if defined(NP2_RUNTIME_SIMD)
+	friend struct EditorSimd;
+	decltype(BraceMatch) BraceMatchSSE2;
+	decltype(BraceMatch) BraceMatchAVX2;
+	decltype(BraceMatch) BraceMatchAVX512;
+	static decltype(&Document::BraceMatch) braceMatchImpl;
+#endif
 	void NotifyModifyAttempt() noexcept;
 	void NotifySavePoint(bool atSavePoint) noexcept;
 	void NotifyGroupCompleted() noexcept;
