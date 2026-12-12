@@ -89,8 +89,8 @@ private:
 	void BasicInsertString(Sci::Position position, const char *s, Sci::Position insertLength);
 #if defined(NP2_RUNTIME_SIMD)
 	friend struct EditorSimd;
-	decltype(BasicInsertString) BasicInsertStringSSE2;
-	decltype(BasicInsertString) BasicInsertStringAVX2;
+	void BasicInsertStringSSE2(Sci::Position position, const char *s, Sci::Position insertLength);
+	void BasicInsertStringAVX2(Sci::Position position, const char *s, Sci::Position insertLength);
 	static decltype(&CellBuffer::BasicInsertString) insertStringImpl;
 #endif
 	void InsertTextAndStyle(Sci::Position position, const char *s, Sci::Position insertLength);

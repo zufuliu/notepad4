@@ -772,9 +772,9 @@ public:
 private:
 #if defined(NP2_RUNTIME_SIMD)
 	friend struct EditorSimd;
-	decltype(BraceMatch) BraceMatchSSE2;
-	decltype(BraceMatch) BraceMatchAVX2;
-	decltype(BraceMatch) BraceMatchAVX512;
+	Sci::Position BraceMatchSSE2(Sci::Position position, Sci::Position startPos) const noexcept;
+	Sci::Position BraceMatchAVX2(Sci::Position position, Sci::Position startPos) const noexcept;
+	Sci::Position BraceMatchAVX512(Sci::Position position, Sci::Position startPos) const noexcept;
 	static decltype(&Document::BraceMatch) braceMatchImpl;
 #endif
 	void NotifyModifyAttempt() noexcept;
