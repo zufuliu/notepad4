@@ -1,5 +1,5 @@
 // 2026 https://www.w3.org/TR/CSS/ 22 June 2026
-// 2026-10-30 https://drafts.csswg.org/
+// 2026-12-12 https://drafts.csswg.org/
 // https://github.com/w3c/csswg-drafts/
 // https://www.w3.org/Style/CSS/current-work
 // https://www.w3.org/Style/CSS/all-properties
@@ -407,8 +407,8 @@ initial inherit unset revert revert-layer
 @scope {}
 :scope
 
-// CSS Color Module Level 5 https://www.w3.org/TR/css-color-5/ 29 October 2026
-// CSS Color Module Level 4 https://www.w3.org/TR/css-color-4/ 29 October 2026
+// CSS Color Module Level 5 https://www.w3.org/TR/css-color-5/ 4 December 2026
+// CSS Color Module Level 4 https://www.w3.org/TR/css-color-4/ 7 December 2026
 // CSS Color Module Level 3 https://www.w3.org/TR/css-color-3/ 18 January 2022
 // Colors and Backgrounds https://www.w3.org/TR/CSS22/colors.html
 {
@@ -430,7 +430,7 @@ initial inherit unset revert revert-layer
 	color-adjust:;
 }
 
-// CSS Color HDR Module Level 1 https://www.w3.org/TR/css-color-hdr-1/ 26 October 2026
+// CSS Color HDR Module Level 1 https://www.w3.org/TR/css-color-hdr-1/ 17 November 2026
 {
 	dynamic-range-limit: standard | no-limit | constrained | dynamic-range-limit-mix();
 }
@@ -527,11 +527,12 @@ var()
 	list-style-type: symbols();
 }
 
-// CSS Display Module Level 4 https://www.w3.org/TR/css-display-4/ 6 November 2025
+// CSS Display Module Level 4 https://www.w3.org/TR/css-display-4/ 3 December 2026
 // CSS Display Module Level 3 https://www.w3.org/TR/css-display-3/ 5 June 2026
 {
 	display: block | inline | run-in | flow | flow-root | table | flex | grid | ruby | flow | flow-root | list-item | table-row-group | table-header-group | table-footer-group | table-row | table-cell | table-column-group | table-column | table-caption | ruby-base | ruby-text | ruby-base-container |
  ruby-text-container | contents | none | inline-block | inline-table | inline-flex | inline-grid;
+	display-visibility: normal | none;
 	order:;
 	reading-flow: normal | flex-visual | flex-flow | grid-rows | grid-columns | grid-order;
 	reading-order:;
@@ -586,7 +587,7 @@ env()
 	stroke-opacity:;
 }
 
-// Filter Effects Module Level 2 https://drafts.csswg.org/filter-effects-2/ 23 January 2026
+// Filter Effects Module Level 2 https://www.w3.org/TR/filter-effects-2/ 24 November 2026
 // Filter Effects Module Level 1 https://www.w3.org/TR/filter-effects-1/ 18 December 2018
 {
 	filter: none | blur() | brightness() | contrast() | drop-shadow() | grayscale() | hue-rotate() | invert() | opacity() | sepia() | saturate();
@@ -614,8 +615,8 @@ env()
 	align-content: flex-start | flex-end | center | space-between | space-around | stretch;
 }
 
-// CSS Fonts Module Level 5 https://www.w3.org/TR/css-fonts-5/ 13 September 2026
-// CSS Fonts Module Level 4 https://www.w3.org/TR/css-fonts-4/ 22 October 2026
+// CSS Fonts Module Level 5 https://www.w3.org/TR/css-fonts-5/ 2 December 2026
+// CSS Fonts Module Level 4 https://www.w3.org/TR/css-fonts-4/ 3 December 2026
 // CSS Fonts Module Level 3 https://www.w3.org/TR/css-fonts-3/ 20 September 2018
 // Fonts https://www.w3.org/TR/CSS22/fonts.html
 {
@@ -852,7 +853,7 @@ type()
 }
 auto-areas auto-fit
 
-// CSS Image Animation Module Level 1 https://www.w3.org/TR/css-image-animation-1/ 21 October 2026
+// CSS Image Animation Module Level 1 https://www.w3.org/TR/css-image-animation-1/ 16 November 2026
 :animated-image
 {
 	image-animation: normal | paused | stopped | running;
@@ -1224,6 +1225,15 @@ all continuous paged visual audio speech tactile grid bitmap interactive static
 	bleed: auto;
 	page: auto;
 	page-orientation: upright | rotate-left | rotate-right;
+}
+
+// Pointer-driven Animations Module Level 1 https://www.w3.org/TR/pointer-animations-1/ 24 November 2026
+{
+	animation-timeline: pointer() block | inline | root | nearest | self;
+	pointer-timeline-name: none;
+	pointer-timeline-axis: block | inline;
+	pointer-timeline:;
+	animation-range-center: normal;
 }
 
 // CSS Positioned Layout Module Level 4 https://www.w3.org/TR/css-position-4/ 7 October 2025
@@ -1807,7 +1817,7 @@ aural speech
 	speak-header: once | always;
 }
 
-// Compatibility https://compat.spec.whatwg.org/ 28 October 2026
+// Compatibility https://compat.spec.whatwg.org/ 10 November 2026
 {
 	touch-action: auto | none | pan-x | pan-left | pan-right | pan-y | pan-up | pan-down | pinch-zoom | manipulation;
 }
