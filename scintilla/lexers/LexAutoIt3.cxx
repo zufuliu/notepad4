@@ -634,7 +634,7 @@ void FoldAU3Doc(Sci_PositionU startPos, Sci_Position length, int /*initStyle*/, 
 					}
 				} else {
 					szThen[szThenlen++] = UnsafeLower(ch);
-					if (szThenlen == 5) {
+					if (szThenlen == 4) {
 						szThen[4] = '\0';
 					}
 				}

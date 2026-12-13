@@ -185,10 +185,13 @@ FontWin::FontWin(const FontParameters &fp) {
 		hfont = ::CreateFontIndirectW(&lf);
 	} else {
 		WCHAR wsFamily[LF_FACESIZE]; // family name is typeface name prefix
+		WCHAR wsLocale[LOCALE_NAME_MAX_LENGTH];
+		UTF16FromUTF8(fp.localeName, wsLocale, LOCALE_NAME_MAX_LENGTH);
 		LPCWSTR familyName = lf.lfFaceName;
 		DWRITE_FONT_WEIGHT weight = static_cast<DWRITE_FONT_WEIGHT>(fp.weight);
 		DWRITE_FONT_STYLE style = fp.italic ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL;
 		DWRITE_FONT_STRETCH stretch = static_cast<DWRITE_FONT_STRETCH>(fp.stretch);
+		const FLOAT fHeight = static_cast<FLOAT>(fp.size);
 		// font weight is already validated inside Style_StrGetFontWeight()
 		if (gdiInterop) {
 			ComPtr<IDWriteFont> font;
@@ -221,9 +224,6 @@ FontWin::FontWin(const FontParameters &fp) {
 			}
 		}
 
-		WCHAR wsLocale[LOCALE_NAME_MAX_LENGTH];
-		UTF16FromUTF8(fp.localeName, wsLocale, LOCALE_NAME_MAX_LENGTH);
-		const FLOAT fHeight = static_cast<FLOAT>(fp.size);
 		HRESULT hr = pIDWriteFactory->CreateTextFormat(familyName, nullptr,
 			weight, style, stretch, fHeight, wsLocale, pTextFormat.GetAddressOf());
 		if (hr == E_INVALIDARG) {
