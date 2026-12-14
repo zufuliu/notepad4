@@ -146,10 +146,10 @@ ColourRGBA MixedWithProportion(ColourRGBA colour, ColourRGBA other) noexcept {
 
 ColourRGBA MixAlpha(ColourRGBA colour, ColourRGBA other) noexcept {
 	unsigned int alpha = other.GetAlpha();
-	const unsigned int red = (other.GetRed()*alpha + colour.GetRed()*(255 ^ alpha)) / 255;
-	const unsigned int green = (other.GetGreen()*alpha + colour.GetGreen()*(255 ^ alpha)) / 255;
-	const unsigned int blue = (other.GetBlue()*alpha + colour.GetBlue()*(255 ^ alpha)) / 255;
-	alpha = (alpha*alpha + colour.GetAlpha()*(255 ^ alpha)) / 255;
+	const unsigned int red = (other.GetRed()*alpha + colour.GetRed()*(255 ^ alpha) + 127) / 255;
+	const unsigned int green = (other.GetGreen()*alpha + colour.GetGreen()*(255 ^ alpha) + 127) / 255;
+	const unsigned int blue = (other.GetBlue()*alpha + colour.GetBlue()*(255 ^ alpha) + 127) / 255;
+	alpha = (alpha*alpha + colour.GetAlpha()*(255 ^ alpha) + 127) / 255;
 	return ColourRGBA(red, green, blue, alpha);
 }
 
@@ -176,9 +176,9 @@ ColourRGBA MixAlpha_sse2(ColourRGBA colour, ColourRGBA other) noexcept {
 
 #if 0 // AlphaBlend
 ColourRGBA AlphaBlend(ColourRGBA fore, ColourRGBA back, unsigned int alpha) noexcept {
-	const unsigned int red = (fore.GetRed()*alpha + back.GetRed()*(255 ^ alpha)) / 255;
-	const unsigned int green = (fore.GetGreen()*alpha + back.GetGreen()*(255 ^ alpha)) / 255;
-	const unsigned int blue = (fore.GetBlue()*alpha + back.GetBlue()*(255 ^ alpha)) / 255;
+	const unsigned int red = (fore.GetRed()*alpha + back.GetRed()*(255 ^ alpha) + 127) / 255;
+	const unsigned int green = (fore.GetGreen()*alpha + back.GetGreen()*(255 ^ alpha) + 127) / 255;
+	const unsigned int blue = (fore.GetBlue()*alpha + back.GetBlue()*(255 ^ alpha) + 127) / 255;
 	return ColourRGBA(red, green, blue);
 }
 #if NP2_USE_AVX2
@@ -272,9 +272,9 @@ void BGRAFromRGBA(uint8_t *pixelsBGRA, const uint8_t *pixelsRGBA, size_t count) 
 	for (size_t i = 0; i < count; i++) {
 		const uint8_t alpha = pixelsRGBA[3];
 		// Input is RGBA, output is BGRA with premultiplied alpha
-		pixelsBGRA[2] = pixelsRGBA[0] * alpha / 255;
-		pixelsBGRA[1] = pixelsRGBA[1] * alpha / 255;
-		pixelsBGRA[0] = pixelsRGBA[2] * alpha / 255;
+		pixelsBGRA[2] = (pixelsRGBA[0] * alpha + 127) / 255;
+		pixelsBGRA[1] = (pixelsRGBA[1] * alpha + 127) / 255;
+		pixelsBGRA[0] = (pixelsRGBA[2] * alpha + 127) / 255;
 		pixelsBGRA[3] = alpha;
 		pixelsRGBA += bytesPerPixel;
 		pixelsBGRA += bytesPerPixel;
@@ -286,13 +286,16 @@ void BGRAFromRGBA_sse4_2x1(void *pixelsBGRA, const void *pixelsRGBA, size_t coun
 	count /= (bytesPerPixel * 2);
 	uint64_t *pbgra = static_cast<uint64_t *>(pixelsBGRA);
 	const uint64_t *prgba = static_cast<const uint64_t *>(pixelsRGBA);
+	const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
+	const __m128i i16x8_0x0101_2 = _mm_srli_epi16(i16x8_0x0101, 1);
 	for (size_t i = 0; i < count; i++, pbgra++) {
 		__m128i i16x8Color = unpack_color_epi16_sse4_ptr64(prgba++);
 		i16x8Color = _mm_shufflehi_epi16(_mm_shufflelo_epi16(i16x8Color, _MM_SHUFFLE(3, 0, 1, 2)), _MM_SHUFFLE(3, 0, 1, 2));
 		__m128i i16x8Alpha = _mm_shufflehi_epi16(_mm_shufflelo_epi16(i16x8Color, 0xff), 0xff);
 
 		i16x8Color = _mm_mullo_epi16(i16x8Color, i16x8Alpha);
-		i16x8Color = mm_div_epu16_by_255(i16x8Color);
+		i16x8Color = _mm_add_epi16(i16x8Color, i16x8_0x0101_2);
+		i16x8Color = _mm_mulhi_epu16(i16x8Color, i16x8_0x0101);
 		i16x8Color = _mm_blend_epi16(i16x8Alpha, i16x8Color, 0x77);
 
 		i16x8Color = pack_color_epi16_sse2_si128(i16x8Color);
@@ -305,13 +308,16 @@ void BGRAFromRGBA_sse4_align32(void *pixelsBGRA, const void *pixelsRGBA, size_t 
 	count /= bytesPerPixel;
 	uint32_t *pbgra = static_cast<uint32_t *>(pixelsBGRA);
 	const uint32_t *prgba = static_cast<const uint32_t *>(pixelsRGBA);
+	const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
+	const __m128i i16x8_0x0101_2 = _mm_srli_epi16(i16x8_0x0101, 1);
 	for (size_t i = 0; i < count; i++, pbgra++) {
 		//__m128i i32x4Color = unpack_color_epi32_sse4_si32(bswap32(*prgba++));
 		//__m128i i32x4Alpha = _mm_shuffle_epi32(i32x4Color, 0);
 		__m128i i32x4Color = unpack_color_epi32_sse4_si32(loadbe_u32(prgba++));
 		__m128i i32x4Alpha = _mm_broadcastd_epi32(i32x4Color);
 		i32x4Color = _mm_mullo_epi16(i32x4Color, i32x4Alpha);
-		i32x4Color = mm_divlo_epu16_by_255(i32x4Color);
+		i32x4Color = _mm_add_epi16(i32x4Color, i16x8_0x0101_2);
+		i32x4Color = _mm_mulhi_epu16(i32x4Color, i16x8_0x0101);
 		i32x4Color = _mm_alignr_epi8(i32x4Alpha, i32x4Color, 4);
 
 		i32x4Color = pack_color_epi32_sse2_si128(i32x4Color);
@@ -324,6 +330,8 @@ void BGRAFromRGBA_sse2_1x2(void *pixelsBGRA, const void *pixelsRGBA, size_t coun
 	count /= (bytesPerPixel * 2);
 	uint64_t *pbgra = static_cast<uint64_t *>(pixelsBGRA);
 	const uint32_t *prgba = static_cast<const uint32_t *>(pixelsRGBA);
+	const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
+	const __m128i i16x8_0x0101_2 = _mm_srli_epi16(i16x8_0x0101, 1);
 	for (size_t i = 0; i < count; i++, pbgra++) {
 		__m128i i16x8Color = rgba_to_bgra_epi16_sse2_si32(*prgba++);
 		__m128i color2 = rgba_to_bgra_epi16_sse2_si32(*prgba++);
@@ -332,7 +340,8 @@ void BGRAFromRGBA_sse2_1x2(void *pixelsBGRA, const void *pixelsRGBA, size_t coun
 		i16x8Color = _mm_unpacklo_epi64(i16x8Color, color2);
 		i16x8Alpha = _mm_unpacklo_epi64(i16x8Alpha, _mm_shufflelo_epi16(color2, 0xff));
 		i16x8Color = _mm_mullo_epi16(i16x8Color, i16x8Alpha);
-		i16x8Color = mm_div_epu16_by_255(i16x8Color);
+		i16x8Color = _mm_add_epi16(i16x8Color, i16x8_0x0101_2);
+		i16x8Color = _mm_mulhi_epu16(i16x8Color, i16x8_0x0101);
 
 		i16x8Alpha = _mm_and_si128(_mm_set_epi32(0x00ff0000, 0, 0x00ff0000, 0), i16x8Alpha);
 		i16x8Color = _mm_andnot_si128(_mm_set_epi32(0x00ff0000, 0, 0x00ff0000, 0), i16x8Color);
@@ -347,12 +356,15 @@ void BGRAFromRGBA_sse2_1x1(void *pixelsBGRA, const void *pixelsRGBA, size_t coun
 	count /= bytesPerPixel;
 	uint32_t *pbgra = static_cast<uint32_t *>(pixelsBGRA);
 	const uint32_t *prgba = static_cast<const uint32_t *>(pixelsRGBA);
+	const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
+	const __m128i i16x8_0x0101_2 = _mm_srli_epi16(i16x8_0x0101, 1);
 	for (size_t i = 0; i < count; i++, pbgra++) {
 		const uint32_t rgba = bswap32(*prgba++);
 		__m128i i16x4Color = unpack_color_epi16_sse2_si32(rgba);
 		__m128i i16x4Alpha = _mm_shufflelo_epi16(i16x4Color, 0);
 		i16x4Color = _mm_mullo_epi16(i16x4Color, i16x4Alpha);
-		i16x4Color = mm_div_epu16_by_255(i16x4Color);
+		i16x4Color = _mm_add_epi16(i16x4Color, i16x8_0x0101_2);
+		i16x4Color = _mm_mulhi_epu16(i16x4Color, i16x8_0x0101);
 
 		const uint32_t color = bgr_from_abgr_epi16_sse2_si32(i16x4Color);
 		*pbgra = (color | (rgba << 24));
@@ -430,9 +442,9 @@ uint32_t Proportional_sse2(ColourRGBA a, ColourRGBA b, double t) noexcept {
 #if 0 // BitmapMergeAlpha
 uint32_t BitmapMergeAlpha(ColourRGBA fore, ColourRGBA back) noexcept {
 	unsigned int alpha = fore.GetAlpha();
-	const unsigned int red = (fore.GetRed()*alpha + back.GetRed()*(255 ^ alpha)) / 255;
-	const unsigned int green = (fore.GetGreen()*alpha + back.GetGreen()*(255 ^ alpha)) / 255;
-	const unsigned int blue = (fore.GetBlue()*alpha + back.GetBlue()*(255 ^ alpha)) / 255;
+	const unsigned int red = (fore.GetRed()*alpha + back.GetRed()*(255 ^ alpha) + 127) / 255;
+	const unsigned int green = (fore.GetGreen()*alpha + back.GetGreen()*(255 ^ alpha) + 127) / 255;
+	const unsigned int blue = (fore.GetBlue()*alpha + back.GetBlue()*(255 ^ alpha) + 127) / 255;
 	return ColourRGBA(red, green, blue, 0xff).AsInteger();
 }
 #if NP2_USE_AVX2
@@ -466,9 +478,9 @@ uint32_t BitmapMergeAlpha_sse2(uint32_t fore, COLORREF back) noexcept {
 
 #if 0 // BitmapAlphaBlend
 uint32_t BitmapAlphaBlend(ColourRGBA fore, ColourRGBA back, BYTE alpha) noexcept {
-	const unsigned int red = (fore.GetRed()*alpha + back.GetRed()*(255 ^ alpha)) / 255;
-	const unsigned int green = (fore.GetGreen()*alpha + back.GetGreen()*(255 ^ alpha)) / 255;
-	const unsigned int blue = (fore.GetBlue()*alpha + back.GetBlue()*(255 ^ alpha)) / 255;
+	const unsigned int red = (fore.GetRed()*alpha + back.GetRed()*(255 ^ alpha) + 127) / 255;
+	const unsigned int green = (fore.GetGreen()*alpha + back.GetGreen()*(255 ^ alpha) + 127) / 255;
+	const unsigned int blue = (fore.GetBlue()*alpha + back.GetBlue()*(255 ^ alpha) + 127) / 255;
 	return ColourRGBA(red, green, blue, fore.GetAlpha()).AsInteger();
 }
 #if NP2_USE_AVX2
@@ -514,9 +526,9 @@ void TestBitmapAlphaBlend(const char *path, const uint32_t crDest, const BYTE al
 	{ // scalar
 		const RGBQUAD *prgba = reinterpret_cast<RGBQUAD *>(data.data());
 
-		const WORD red = GetRValue(crDest) * (255 ^ alpha);
-		const WORD green = GetGValue(crDest) * (255 ^ alpha);
-		const WORD blue = GetBValue(crDest) * (255 ^ alpha);
+		const WORD red = GetRValue(crDest) * (255 ^ alpha) + 127;
+		const WORD green = GetGValue(crDest) * (255 ^ alpha) + 127;
+		const WORD blue = GetBValue(crDest) * (255 ^ alpha) + 127;
 		for (size_t x = 0; x < pixelCount; x++, prgba++) {
 			RGBQUAD quad = *prgba;
 			quad.rgbRed = static_cast<BYTE>(((quad.rgbRed * alpha) + red) / 255);
@@ -533,12 +545,14 @@ void TestBitmapAlphaBlend(const char *path, const uint32_t crDest, const BYTE al
 		const __m128i i16x4Alpha = mm_setlo_alpha_epi16(alpha);
 		__m128i i16x4Back = rgba_to_bgra_epi16_sse2_si32(crDest);
 		i16x4Back = _mm_mullo_epi16(i16x4Back, mm_xor_alpha_epi16(i16x4Alpha));
+		const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
+		i16x4Back = _mm_add_epi16(i16x4Back, _mm_srli_epi16(i16x8_0x0101, 1));
 		for (size_t x = 0; x < pixelCount; x++, prgba++) {
 			const uint32_t origin = *prgba;
 			__m128i i16x4Fore = unpack_color_epi16_sse2_si32(origin);
 			i16x4Fore = _mm_mullo_epi16(i16x4Fore, i16x4Alpha);
-			i16x4Fore = _mm_add_epi32(i16x4Fore, i16x4Back);
-			i16x4Fore = mm_div_epu16_by_255(i16x4Fore);
+			i16x4Fore = _mm_add_epi16(i16x4Fore, i16x4Back);
+			i16x4Fore = _mm_mulhi_epu16(i16x4Fore, i16x8_0x0101);
 			uint32_t color = bgr_from_bgra_epi16_sse2_si32(i16x4Fore);
 			xmm[x] = color | (origin & 0xff000000U);
 		}
@@ -558,6 +572,8 @@ void TestBitmapAlphaBlend(const char *path, const uint32_t crDest, const BYTE al
 		const __m128i i16x8Alpha = _mm_shuffle_epi32(mm_setlo_alpha_epi16(alpha), 0x44);
 		__m128i i16x8Back = _mm_shuffle_epi32(rgba_to_bgra_epi16_sse2_si32(crDest), 0x44);
 		i16x8Back = _mm_mullo_epi16(i16x8Back, mm_xor_alpha_epi16(i16x8Alpha));
+		const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
+		i16x8Back = _mm_add_epi16(i16x8Back, _mm_srli_epi16(i16x8_0x0101, 1));
 		for (ULONG x = offset; x < pixelCount; x += 4, prgba++, dest++) {
 			__m128i origin = _mm_loadu_si128(prgba);
 			__m128i color42 = _mm_shuffle_epi32(origin, 0x31);
@@ -566,14 +582,14 @@ void TestBitmapAlphaBlend(const char *path, const uint32_t crDest, const BYTE al
 			i16x8Fore = _mm_unpacklo_epi64(i16x8Fore, unpacklo_color_epi16_sse2_si32(color42));
 			i16x8Fore = _mm_mullo_epi16(i16x8Fore, i16x8Alpha);
 			i16x8Fore = _mm_add_epi16(i16x8Fore, i16x8Back);
-			i16x8Fore = mm_div_epu16_by_255(i16x8Fore);
+			i16x8Fore = _mm_mulhi_epu16(i16x8Fore, i16x8_0x0101);
 			__m128i i32x4Fore = pack_color_epi16_sse2_si128(i16x8Fore);
 
 			i16x8Fore = unpackhi_color_epi16_sse2_si128(origin);
 			i16x8Fore = _mm_unpacklo_epi64(i16x8Fore, unpackhi_color_epi16_sse2_si128(color42));
 			i16x8Fore = _mm_mullo_epi16(i16x8Fore, i16x8Alpha);
 			i16x8Fore = _mm_add_epi16(i16x8Fore, i16x8Back);
-			i16x8Fore = mm_div_epu16_by_255(i16x8Fore);
+			i16x8Fore = _mm_mulhi_epu16(i16x8Fore, i16x8_0x0101);
 			color42 = pack_color_epi16_sse2_si128(i16x8Fore);
 
 			i32x4Fore = _mm_unpacklo_epi64(i32x4Fore, color42);
@@ -598,11 +614,13 @@ void TestBitmapAlphaBlend(const char *path, const uint32_t crDest, const BYTE al
 		const __m128i i16x4Alpha = mm_setlo_alpha_epi16(alpha);
 		__m128i i16x4Back = rgba_to_bgra_epi16_sse4_si32(crDest);
 		i16x4Back = _mm_mullo_epi16(i16x4Back, mm_xor_alpha_epi16(i16x4Alpha));
+		const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
+		i16x4Back = _mm_add_epi16(i16x4Back, _mm_srli_epi16(i16x8_0x0101, 1));
 		for (size_t x = 0; x < pixelCount; x++, prgba++, dest++) {
 			const __m128i origin = unpack_color_epi16_sse4_ptr32(prgba);
 			__m128i i32x4Fore = _mm_mullo_epi16(origin, i16x4Alpha);
 			i32x4Fore = _mm_add_epi16(i32x4Fore, i16x4Back);
-			i32x4Fore = mm_div_epu16_by_255(i32x4Fore);
+			i32x4Fore = _mm_mulhi_epu16(i32x4Fore, i16x8_0x0101);
 			i32x4Fore = _mm_blend_epi16(origin, i32x4Fore, 7);
 			i32x4Fore = pack_color_epi16_sse2_si128(i32x4Fore);
 			*dest = _mm_cvtsi128_si32(i32x4Fore);
@@ -623,11 +641,13 @@ void TestBitmapAlphaBlend(const char *path, const uint32_t crDest, const BYTE al
 		__m128i i16x8Alpha = _mm_broadcastw_epi16(_mm_cvtsi32_si128(alpha));
 		__m128i i16x8Back = rgba_to_bgra_epi16x8_sse4_si32(crDest);
 		i16x8Back = _mm_mullo_epi16(i16x8Back, mm_xor_alpha_epi16(i16x8Alpha));
+		const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
+		i16x8Back = _mm_add_epi16(i16x8Back, _mm_srli_epi16(i16x8_0x0101, 1));
 		for (size_t x = 0; x < pixelCount; x += 2, prgba++, dest++) {
 			const __m128i origin = unpack_color_epi16_sse4_ptr64(prgba);
 			__m128i i16x8Fore = _mm_mullo_epi16(origin, i16x8Alpha);
 			i16x8Fore = _mm_add_epi16(i16x8Fore, i16x8Back);
-			i16x8Fore = mm_div_epu16_by_255(i16x8Fore);
+			i16x8Fore = _mm_mulhi_epu16(i16x8Fore, i16x8_0x0101);
 			i16x8Fore = _mm_blend_epi16(origin, i16x8Fore, 0x77);
 			i16x8Fore = pack_color_epi16_sse2_si128(i16x8Fore);
 			_mm_storel_epi64(reinterpret_cast<__m128i *>(dest), i16x8Fore);
@@ -645,13 +665,16 @@ void TestBitmapAlphaBlend(const char *path, const uint32_t crDest, const BYTE al
 		__m128i *dest = reinterpret_cast<__m128i *>(xmm.data());
 
 		const __m256i i16x16Alpha = _mm256_broadcastw_epi16(_mm_cvtsi32_si128(alpha));
-		const __m256i i16x16Back = _mm256_broadcastq_epi64(_mm_mullo_epi16(rgba_to_bgra_epi16_sse4_si32(crDest), mm_xor_alpha_epi16(_mm256_castsi256_si128(i16x16Alpha))));
-		const __m256i i16x16_0x8081 = _mm256_broadcastsi128_si256(_mm_set1_epi16(-0x8000 | 0x81));
+		__m128i i16x8Back = _mm_mullo_epi16(rgba_to_bgra_epi16_sse4_si32(crDest), mm_xor_alpha_epi16(_mm256_castsi256_si128(i16x16Alpha)));
+		const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
+		i16x8Back = _mm_add_epi16(i16x8Back, _mm_srli_epi16(i16x8_0x0101, 1));
+		const __m256i i16x16Back = _mm256_broadcastq_epi64(i16x8Back);
+		const __m256i i16x16_0x0101 = _mm256_broadcastsi128_si256(i16x8_0x0101);
 		for (size_t x = 0; x < pixelCount; x += 4, prgba++, dest++) {
 			const __m256i origin = unpack_color_epi16_avx2_ptr128(prgba);
 			__m256i i16x16Fore = _mm256_mullo_epi16(origin, i16x16Alpha);
 			i16x16Fore = _mm256_add_epi16(i16x16Fore, i16x16Back);
-			i16x16Fore = mm256_div_epu16_by_255(i16x16Fore, i16x16_0x8081);
+			i16x16Fore = _mm256_mulhi_epu16(i16x16Fore, i16x16_0x0101);
 			i16x16Fore = _mm256_blend_epi16(origin, i16x16Fore, 0x77);
 			i16x16Fore = pack_color_epi16_avx2_si256(i16x16Fore);
 			_mm_storeu_si128(dest, _mm256_castsi256_si128(i16x16Fore));

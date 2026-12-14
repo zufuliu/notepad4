@@ -64,12 +64,12 @@ inline uint32_t ColorToBGRAHex(uint32_t color) noexcept {
 /*
 uint16_t value / 255
 	= (value * 0x8081) >> (16 + 7)
-	= ((value + 1) * 0x101) >> 16
+	= ((value + 1) * 0x0101) >> 16
 	= ((value + 1) + ((value + 1) >> 8)) >> 8
 	=> (value + 128) >> 8
 uint16_t (value + 127) / 255
 	= ((value + 127) * 0x8081) >> (16 + 7)
-	= ((value + 128) * 0x101) >> 16
+	= ((value + 128) * 0x0101) >> 16
 	= ((value + 128) + ((value + 128) >> 8)) >> 8
 	=> (value + 255) >> 8
 */
@@ -102,19 +102,13 @@ inline __m128i mm_xor_alpha_epi32(__m128i alpha) noexcept {
 }
 
 inline __m128i mm_alpha_blend_epi16(__m128i fore, __m128i back, __m128i alpha) noexcept {
-	// (fore*alpha + back*(255 - alpha)) / 255
+	// (fore*alpha + back*(255 - alpha) + 127) / 255
 	fore = _mm_mullo_epi16(fore, alpha);
 	back = _mm_mullo_epi16(back, mm_xor_alpha_epi16(alpha));
 	fore = _mm_add_epi16(fore, back);
-	return mm_div_epu16_by_255(fore);
-}
-
-inline __m128i mm_alpha_blend_epi32(__m128i fore, __m128i back, __m128i alpha) noexcept {
-	// (fore*alpha + back*(255 - alpha)) / 255
-	fore = _mm_mullo_epi16(fore, alpha);
-	back = _mm_mullo_epi16(back, mm_xor_alpha_epi32(alpha));
-	fore = _mm_add_epi32(fore, back);
-	return mm_divlo_epu16_by_255(fore);
+	const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
+	fore = _mm_add_epi16(fore, _mm_srli_epi16(i16x8_0x0101, 1));
+	return _mm_mulhi_epu16(fore, i16x8_0x0101);
 }
 
 
@@ -214,11 +208,6 @@ inline int mm_hadd_epi32_si32(__m128i i32x4) noexcept {
 	return _mm_cvtsi128_si32(i32x4);
 }
 
-inline __m256i mm256_div_epu16_by_255(__m256i i16x16, __m256i i16x16_0x8081) noexcept {
-	return _mm256_srli_epi16(_mm256_mulhi_epu16(i16x16, i16x16_0x8081), 7);
-}
-
-
 inline __m128i unpack_color_epi16_sse4_si32(uint32_t color) noexcept {
 	return _mm_cvtepu8_epi16(_mm_cvtsi32_si128(color));
 }
@@ -285,10 +274,6 @@ inline __m128i rgba_to_bgra_epi32_sse4_si32(uint32_t color) noexcept {
 #endif // NP2_USE_AVX2
 
 #if NP2_USE_AVX512
-inline __m512i mm512_div_epu16_by_255(__m512i i16x32, __m512i i16x32_0x8081) noexcept {
-	return _mm512_srli_epi16(_mm512_mulhi_epu16(i16x32, i16x32_0x8081), 7);
-}
-
 inline __m512i unpack_color_epi16_avx512_ptr256(const __m256i *color) noexcept {
 	return _mm512_cvtepu8_epi16(*color);
 }

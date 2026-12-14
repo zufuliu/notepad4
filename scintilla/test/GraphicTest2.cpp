@@ -26,6 +26,13 @@ inline uint32_t RGBQuadToUInt32(RGBQUAD quad) noexcept {
 	return *reinterpret_cast<const uint32_t *>(&quad);
 }
 
+struct TestParam {
+	const uint32_t *input;
+	size_t count;
+	uint32_t crDest;
+	uint8_t alpha;
+};
+
 #if NP2_USE_SSE2
 void mm128_dump_epi16(const char *msg, __m128i i16x8) noexcept {
 	uint16_t buf[16];
@@ -58,21 +65,21 @@ void mm512_dump_epi16(const char *msg, __m512i i16x32) noexcept {
 #endif
 }
 
-void ProcessScalar(uint32_t *output, const uint32_t *input, size_t count, uint32_t crDest, uint8_t alpha) noexcept {
+void ProcessScalar(uint32_t *output, const TestParam &param) noexcept {
 }
 
 #if 0//NP2_USE_SSE2
-void ProcessSSE2(uint32_t *output, const uint32_t *input, size_t count, uint32_t crDest, uint8_t alpha) noexcept {
+void ProcessSSE2(uint32_t *output, const TestParam &param) noexcept {
 }
 #endif
 
 #if NP2_USE_AVX2
-void ProcessAVX2(uint32_t *output, const uint32_t *input, size_t count, uint32_t crDest, uint8_t alpha) noexcept {
+void ProcessAVX2(uint32_t *output, const TestParam &param) noexcept {
 }
 #endif
 
 #if NP2_USE_AVX512
-void ProcessAVX512(uint32_t *output, const uint32_t *input, size_t count, uint32_t crDest, uint8_t alpha) noexcept {
+void ProcessAVX512(uint32_t *output, const TestParam &param) noexcept {
 }
 #endif
 
@@ -80,14 +87,15 @@ bool TestProcess(const std::vector<uint32_t> &input, uint32_t crDest, uint8_t al
 	const size_t count = input.size();
 	std::vector<uint32_t> scalar(count);
 	std::vector<uint32_t> output(count);
-	ProcessScalar(scalar.data(), input.data(), count, crDest, alpha);
-	// ProcessAVX2(scalar.data(), input.data(), count, crDest, alpha);
+	const TestParam param {input.data(), count, crDest, alpha};
+	ProcessScalar(scalar.data(), param);
+	// ProcessAVX2(scalar.data(), param);
 #if NP2_USE_AVX512
-	ProcessAVX512(output.data(), input.data(), count, crDest, alpha);
+	ProcessAVX512(output.data(), param);
 #elif NP2_USE_AVX2
-	ProcessAVX2(output.data(), input.data(), count, crDest, alpha);
+	ProcessAVX2(output.data(), param);
 #elif NP2_USE_SSE2
-	ProcessSSE2(output.data(), input.data(), count, crDest, alpha);
+	ProcessSSE2(output.data(), param);
 #endif
 
 	// printf("input : %08X %08X %08X %08X  %08X %08X %08X %08X\n", input[0], input[1], input[2], input[3], input[4], input[5], input[6], input[7]);
