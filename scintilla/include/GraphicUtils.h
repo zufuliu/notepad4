@@ -229,6 +229,7 @@ inline __m128i unpack_color_epi32_sse4_si32(uint32_t color) noexcept {
 }
 
 inline __m256i pack_color_epi16_avx2_si256(__m256i i16x16) noexcept {
+	// _mm_packus_epi16(_mm256_castsi256_si128(i16x16), _mm256_extracti128_si256(i16x16, 1));
 	return _mm256_permute4x64_epi64(_mm256_packus_epi16(i16x16, i16x16), 8);
 }
 

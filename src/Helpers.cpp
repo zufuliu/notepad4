@@ -587,16 +587,17 @@ bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, BYTE alpha) noexcept {
 
 			const __m512i i16x32Alpha = _mm512_broadcastw_epi16(_mm_cvtsi32_si128(alpha));
 			__m128i i16x8Back = _mm_mullo_epi16(rgba_to_bgra_epi16_sse4_si32(crDest), mm_xor_alpha_epi16(_mm512_castsi512_si128(i16x32Alpha)));
-			const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
-			i16x8Back = _mm_add_epi16(i16x8Back, _mm_srli_epi16(i16x8_0x0101, 1));
+			const __m512i i16x32_0x0101 = _mm512_broadcast_i32x4(_mm_set1_epi16(0x0101));
+			i16x8Back = _mm_add_epi16(i16x8Back, _mm_srli_epi16(_mm512_castsi512_si128(i16x32_0x0101), 1));
 			const __m512i i16x32Back = _mm512_broadcastq_epi64(i16x8Back);
-			const __m512i i16x32_0x0101 = _mm512_broadcast_i32x4(i16x8_0x0101);
+			const __mmask32 mask = 0x77777777;
 			for (ULONG x = 0; x < count; x++, prgba++) {
 				const __m512i origin = unpack_color_epi16_avx512_ptr256(prgba);
 				__m512i i16x32Fore = _mm512_mullo_epi16(origin, i16x32Alpha);
 				i16x32Fore = _mm512_add_epi16(i16x32Fore, i16x32Back);
 				i16x32Fore = _mm512_mulhi_epu16(i16x32Fore, i16x32_0x0101);
-				i16x32Fore = _mm512_mask_blend_epi16(0x77777777, origin, i16x32Fore);
+				// i16x32Fore = _mm512_mask_blend_epi16(mask, origin, i16x32Fore);
+				i16x32Fore = _mm512_mask_mov_epi16(origin, mask, i16x32Fore);
 				i16x32Fore = pack_color_epi16_avx512_si512(i16x32Fore);
 				_mm256_storeu_si256(prgba, _mm512_castsi512_si256(i16x32Fore));
 			}
@@ -609,10 +610,9 @@ bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, BYTE alpha) noexcept {
 
 			const __m256i i16x16Alpha = _mm256_broadcastw_epi16(_mm_cvtsi32_si128(alpha));
 			__m128i i16x8Back = _mm_mullo_epi16(rgba_to_bgra_epi16_sse4_si32(crDest), mm_xor_alpha_epi16(_mm256_castsi256_si128(i16x16Alpha)));
-			const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
-			i16x8Back = _mm_add_epi16(i16x8Back, _mm_srli_epi16(i16x8_0x0101, 1));
+			const __m256i i16x16_0x0101 = _mm256_broadcastsi128_si256(_mm_set1_epi16(0x0101));
+			i16x8Back = _mm_add_epi16(i16x8Back, _mm_srli_epi16(_mm256_castsi256_si128(i16x16_0x0101), 1));
 			const __m256i i16x16Back = _mm256_broadcastq_epi64(i16x8Back);
-			const __m256i i16x16_0x0101 = _mm256_broadcastsi128_si256(i16x8_0x0101);
 			for (ULONG x = 0; x < count; x++, prgba++) {
 				const __m256i origin = unpack_color_epi16_avx2_ptr128(prgba);
 				__m256i i16x16Fore = _mm256_mullo_epi16(origin, i16x16Alpha);
@@ -628,7 +628,7 @@ bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, BYTE alpha) noexcept {
 			uint64_t *prgba = static_cast<uint64_t *>(bmp.bmBits);
 
 			const __m128i i16x8Alpha = _mm_broadcastw_epi16(_mm_cvtsi32_si128(alpha));
-			const __m128i i16x8Back = _mm_mullo_epi16(rgba_to_bgra_epi16x8_sse4_si32(crDest), mm_xor_alpha_epi16(i16x8Alpha));
+			__m128i i16x8Back = _mm_mullo_epi16(rgba_to_bgra_epi16x8_sse4_si32(crDest), mm_xor_alpha_epi16(i16x8Alpha));
 			const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
 			i16x8Back = _mm_add_epi16(i16x8Back, _mm_srli_epi16(i16x8_0x0101, 1));
 			for (ULONG x = 0; x < count; x++, prgba++) {
