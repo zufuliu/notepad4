@@ -195,6 +195,10 @@ inline Sci_Position SciCall_ReplaceTargetEx(UINT msg, Sci_Position length, const
 
 // Overtype
 
+inline void SciCall_SetOvertype(bool overType) noexcept {
+	SciCall(SCI_SETOVERTYPE, overType, 0);
+}
+
 inline BOOL SciCall_GetOvertype() noexcept {
 	return static_cast<BOOL>(SciCall(SCI_GETOVERTYPE, 0, 0));
 }
