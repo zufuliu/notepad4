@@ -2612,6 +2612,14 @@ sptr_t ScintillaWin::WndProc(Message iMessage, uptr_t wParam, sptr_t lParam) {
 #endif
 
 		case WM_ERASEBKGND:
+			if (technology != Technology::Default && !targets.RenderTarget()) {
+				// The first Direct2D paint (creating render target) may be slow,
+				// fill with default background to avoid white flashes on startup.
+				const RECT rcClient = GetClientRect(MainHWND());
+				HBRUSH hbr = ::CreateSolidBrush(vs.styles[StyleDefault].back.OpaqueRGB());
+				::FillRect(AsPointer<HDC>(wParam), &rcClient, hbr);
+				::DeleteObject(hbr);
+			}
 			return 1;   // Avoid any background erasure as whole window painted.
 
 		case WM_SETREDRAW:
