@@ -20,7 +20,7 @@
 namespace {
 constexpr size_t bytesPerPixel = 4;
 constexpr unsigned char AlphaMultiplied(unsigned char value, unsigned char alpha) noexcept {
-	return (value * alpha) / 255;
+	return (value * alpha + 127) / 255;
 }
 inline uint32_t RGBQuadToUInt32(RGBQUAD quad) noexcept {
 	return *reinterpret_cast<const uint32_t *>(&quad);
@@ -65,7 +65,18 @@ void mm512_dump_epi16(const char *msg, __m512i i16x32) noexcept {
 #endif
 }
 
+// __declspec(noinline)
+// __attribute__((used))
 void ProcessScalar(uint32_t *output, const TestParam &param) noexcept {
+	// #pragma clang loop unroll(disable)
+	// #pragma clang loop vectorize(disable)
+}
+
+// __declspec(noinline)
+// __attribute__((used))
+void ProcessTest(uint32_t *output, const TestParam &param) noexcept {
+	// #pragma clang loop unroll(disable)
+	// #pragma clang loop vectorize(disable)
 }
 
 #if 0//NP2_USE_SSE2
@@ -89,7 +100,7 @@ bool TestProcess(const std::vector<uint32_t> &input, uint32_t crDest, uint8_t al
 	std::vector<uint32_t> output(count);
 	const TestParam param {input.data(), count, crDest, alpha};
 	ProcessScalar(scalar.data(), param);
-	// ProcessAVX2(scalar.data(), param);
+	ProcessTest(output.data(), param);
 #if NP2_USE_AVX512
 	ProcessAVX512(output.data(), param);
 #elif NP2_USE_AVX2

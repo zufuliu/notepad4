@@ -210,7 +210,7 @@ constexpr DWORD RGBQuad(T alpha, T red, T green, T blue) noexcept {
 
 template <typename T>
 constexpr T AlphaScaled(T component, T alpha) noexcept {
-	return static_cast<T>(component * alpha / 255);
+	return static_cast<T>((component * alpha + 127) / 255);
 }
 
 template <typename T>
@@ -221,8 +221,20 @@ constexpr DWORD RGBQuadMultiplied(T alpha, T red, T green, T blue) noexcept {
 	return RGBQuad(alpha, red, green, blue);
 }
 
-uint32_t RGBQuadMultiplied(ColourRGBA colour) noexcept {
+uint32_t RGBQuadMultipliedV0(ColourRGBA colour) noexcept {
 	return RGBQuadMultiplied(colour.GetAlpha(), colour.GetRed(), colour.GetGreen(), colour.GetBlue());
+}
+uint32_t RGBQuadMultipliedV1(ColourRGBA colour) noexcept {
+	const uint32_t rgba = colour.AsInteger();
+	auto redBlue = rgba & 0x00ff00ff;
+	auto green = rgba & 0x0000ff00;
+	const auto alpha = rgba & 0xff000000;
+
+	const auto multiplier = rgba >> 24;
+	redBlue = (redBlue * multiplier / 0xff) & 0x00ff00ff;
+	green = (green * multiplier / 0xff) & 0x0000ff00;
+
+	return redBlue | green | alpha;
 }
 #if NP2_USE_AVX2
 uint32_t RGBQuadMultiplied_sse4_blend16(ColourRGBA colour) noexcept {
@@ -239,7 +251,7 @@ uint32_t RGBQuadMultiplied_sse4_align32(ColourRGBA colour) noexcept {
 	//__m128i i32x4Alpha = _mm_shuffle_epi32(i32x4Color, 0);
 	__m128i i32x4Alpha = _mm_broadcastd_epi32(i32x4Color);
 	i32x4Color = _mm_mullo_epi16(i32x4Color, i32x4Alpha);
-	i32x4Color = mm_divlo_epu16_by_255(i32x4Color);
+	i32x4Color = mm_div_epu16_by_255(i32x4Color);
 	i32x4Color = _mm_alignr_epi8(i32x4Alpha, i32x4Color, 4);
 	return pack_color_epi32_sse2_si32(i32x4Color);
 }
@@ -248,7 +260,7 @@ uint32_t RGBQuadMultiplied_sse4_blend32(ColourRGBA colour) noexcept {
 	__m128i i32x4Color = rgba_to_bgra_epi32_sse4_si32(colour.AsInteger());
 	__m128i i32x4Alpha = _mm_shuffle_epi32(i32x4Color, 0xff);
 	i32x4Color = _mm_mullo_epi16(i32x4Color, i32x4Alpha);
-	i32x4Color = mm_divlo_epu16_by_255(i32x4Color);
+	i32x4Color = mm_div_epu16_by_255(i32x4Color);
 	//i32x4Color = _mm_blend_epi16(i32x4Alpha, i32x4Color, 0x3f);
 	i32x4Color = _mm_blend_epi32(i32x4Alpha, i32x4Color, 7);
 	return pack_color_epi32_sse2_si32(i32x4Color);
@@ -783,7 +795,7 @@ int __cdecl main() {
 
 #if 0 // RGBQuadMultiplied
 	printf("RGBQuadMultiplied(%08x):\n", fore);
-	printf("   scalar %08x\n", RGBQuadMultiplied(fore));
+	printf("   scalar %08x\n", RGBQuadMultipliedV0(fore));
 #if NP2_USE_AVX2
 	printf("sse4 16 b %08x\n", RGBQuadMultiplied_sse4_blend16(fore));
 	printf("sse4 32 a %08x\n", RGBQuadMultiplied_sse4_align32(fore));
