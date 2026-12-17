@@ -69,12 +69,6 @@ constexpr bool IsPixelIndex(unsigned index, unsigned dimension) noexcept {
 	return index < dimension;
 }
 
-#if !(NP2_USE_AVX2 || NP2_USE_SSE2)
-constexpr unsigned char AlphaMultiplied(unsigned char value, unsigned char alpha) noexcept {
-	return (value * alpha) / UCHAR_MAX;
-}
-#endif
-
 }
 
 
@@ -347,13 +341,27 @@ void RGBAImage::BGRAFromRGBA(unsigned char *pixelsBGRA, const unsigned char *pix
 		*pbgra = (color | (rgba << 24));
 	}
 
+#elif 0
+	count /= (sizeof(uint32_t) / bytesPerPixel);
+	uint32_t *pbgra = reinterpret_cast<uint32_t *>(pixelsBGRA);
+	const uint32_t *prgba = reinterpret_cast<const uint32_t *>(pixelsRGBA);
+	for (size_t i = 0; i < count; i++, pbgra++) {
+		const uint32_t rgba = *prgba++;
+		const uint32_t alpha = rgba >> 24;
+		const uint32_t red = alpha_scale_div255(((rgba & 0xff) & 0xff), alpha, 0x80);
+		const uint32_t green = alpha_scale_div255(((rgba >> 8) & 0xff), alpha, 0x80);
+		const uint32_t blue = alpha_scale_div255(((rgba >> 16) & 0xff), alpha, 0x80);
+		const uint32_t color = (rgba & 0xff000000U) | (red << 16) | (green << 8) | blue;
+		*pbgra = color;
+	}
+
 #else
 	for (size_t i = 0; i < count; i++) {
 		const unsigned char alpha = pixelsRGBA[3];
 		// Input is RGBA, output is BGRA with premultiplied alpha
-		pixelsBGRA[2] = AlphaMultiplied(pixelsRGBA[0], alpha);
-		pixelsBGRA[1] = AlphaMultiplied(pixelsRGBA[1], alpha);
-		pixelsBGRA[0] = AlphaMultiplied(pixelsRGBA[2], alpha);
+		pixelsBGRA[2] = static_cast<uint8_t>(alpha_scale_div255(pixelsRGBA[0], alpha, 0x80));
+		pixelsBGRA[1] = static_cast<uint8_t>(alpha_scale_div255(pixelsRGBA[1], alpha, 0x80));
+		pixelsBGRA[0] = static_cast<uint8_t>(alpha_scale_div255(pixelsRGBA[2], alpha, 0x80));
 		pixelsBGRA[3] = alpha;
 		pixelsRGBA += bytesPerPixel;
 		pixelsBGRA += bytesPerPixel;

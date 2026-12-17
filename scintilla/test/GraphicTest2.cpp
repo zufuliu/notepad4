@@ -15,6 +15,7 @@
 
 // cl /EHsc /std:c++20 /DNDEBUG /O2 /FAcs /GS- /GR- /Gv /W4 /arch:AVX2 GraphicTest2.cpp
 // clang-cl /EHsc /std:c++20 /DNDEBUG /O2 /FA /GS- /GR- /Gv /W4 -march=x86-64-v3 -fsanitize=address GraphicTest2.cpp
+// clang-cl --target=aarch64-pc-windows-msvc /c /EHsc /std:c++20 /DNDEBUG /O2 /FAcs /GS- /GR- /W4 GraphicTest2.cpp
 // g++ -S -std=gnu++20 -DNDEBUG -O3 -fno-rtti -Wall -Wextra -march=x86-64-v3 GraphicTest2.cpp
 
 namespace {
@@ -30,7 +31,7 @@ struct TestParam {
 	const uint32_t *input;
 	size_t count;
 	uint32_t crDest;
-	uint8_t alpha;
+	uint32_t alpha;
 };
 
 #if NP2_USE_SSE2
@@ -65,21 +66,29 @@ void mm512_dump_epi16(const char *msg, __m512i i16x32) noexcept {
 #endif
 }
 
-// __declspec(noinline)
-// __attribute__((used))
+__declspec(noinline)
+#if defined(__clang__)
+__attribute__((used))
+#endif
 void ProcessScalar(uint32_t *output, const TestParam &param) noexcept {
-	// #pragma clang loop unroll(disable)
-	// #pragma clang loop vectorize(disable)
+#if defined(__clang__)
+	#pragma clang loop unroll(disable)
+	#pragma clang loop vectorize(disable)
+#endif
 }
 
-// __declspec(noinline)
-// __attribute__((used))
+__declspec(noinline)
+#if defined(__clang__)
+__attribute__((used))
+#endif
 void ProcessTest(uint32_t *output, const TestParam &param) noexcept {
-	// #pragma clang loop unroll(disable)
-	// #pragma clang loop vectorize(disable)
+#if defined(__clang__)
+	#pragma clang loop unroll(disable)
+	#pragma clang loop vectorize(disable)
+#endif
 }
 
-#if 0//NP2_USE_SSE2
+#if NP2_USE_SSE2
 void ProcessSSE2(uint32_t *output, const TestParam &param) noexcept {
 }
 #endif
@@ -94,7 +103,7 @@ void ProcessAVX512(uint32_t *output, const TestParam &param) noexcept {
 }
 #endif
 
-bool TestProcess(const std::vector<uint32_t> &input, uint32_t crDest, uint8_t alpha) noexcept {
+bool TestProcess(const std::vector<uint32_t> &input, uint32_t crDest, uint32_t alpha) noexcept {
 	const size_t count = input.size();
 	std::vector<uint32_t> scalar(count);
 	std::vector<uint32_t> output(count);
@@ -154,7 +163,7 @@ int __cdecl main(int argc, char *argv[]) {
 		input[7] = 0xU;
 #endif
 		const uint32_t crDest = random.Next();
-		const uint8_t alpha = (random.Next() & 0xff) | 1;
+		const uint32_t alpha = (random.Next() & 0xff) | 1;
 		if (!TestProcess(input, crDest, alpha)) {
 			argc = j + 1;
 			break;

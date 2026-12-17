@@ -402,22 +402,11 @@ inline __m128i RGBQuadMultiplied(const FillStroke &fillStroke) noexcept {
 
 #else
 // make a GDI RGBQUAD as DWORD.
-template <typename T>
-constexpr DWORD RGBQuad(T alpha, T red, T green, T blue) noexcept {
+constexpr DWORD RGBQuadMultiplied(DWORD alpha, DWORD red, DWORD green, DWORD blue) noexcept {
+	red = alpha_scale_div255(red, alpha, 0x80);
+	green = alpha_scale_div255(green, alpha, 0x80);
+	blue = alpha_scale_div255(blue, alpha, 0x80);
 	return (alpha << 24) | (red << 16) | (green << 8) | blue;
-}
-
-template <typename T>
-constexpr T AlphaScaled(T component, T alpha) noexcept {
-	return static_cast<T>(component * alpha / 255);
-}
-
-template <typename T>
-constexpr DWORD RGBQuadMultiplied(T alpha, T red, T green, T blue) noexcept {
-	red = AlphaScaled(red, alpha);
-	green = AlphaScaled(green, alpha);
-	blue = AlphaScaled(blue, alpha);
-	return RGBQuad(alpha, red, green, blue);
 }
 
 constexpr DWORD RGBQuadMultiplied(ColourRGBA colour) noexcept {

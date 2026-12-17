@@ -448,7 +448,7 @@ bool Is32bitExe(LPCWSTR lpszExeName) noexcept {
 //  BitmapAlphaBlend()
 //  Perform alpha blending to color channel only
 //
-bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, BYTE alpha) noexcept {
+bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, UINT alpha) noexcept {
 	BITMAP bmp;
 	if (GetObject(hbmp, sizeof(BITMAP), &bmp)) {
 		if (bmp.bmBitsPixel == 32) {
@@ -548,18 +548,33 @@ bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, BYTE alpha) noexcept {
 				_mm_storeu_si128(prgba, i32x4Fore);
 			}
 
+#elif 1
+			#define BitmapAlphaBlend_Tag	"scalar"
+			const ULONG count = bmp.bmHeight * bmp.bmWidth;
+			uint32_t *prgba = static_cast<uint32_t *>(bmp.bmBits);
+
+			const UINT red = GetRValue(crDest) * (255 ^ alpha) + 0x80;
+			const UINT green = GetGValue(crDest) * (255 ^ alpha) + 0x80;
+			const UINT blue = GetBValue(crDest) * (255 ^ alpha) + 0x80;
+			for (ULONG x = 0; x < count; x++, prgba++) {
+				const UINT quad = prgba[0];
+				const UINT rgbRed = alpha_scale_div255(((quad >> 16) & 0xff), alpha, red);
+				const UINT rgbGreen = alpha_scale_div255(((quad >> 8) & 0xff), alpha, green);
+				const UINT rgbBlue = alpha_scale_div255((quad & 0xff), alpha, blue);
+				prgba[0] = (quad & 0xff000000U) | (rgbRed << 16) | (rgbGreen << 8) | rgbBlue;
+			}
 #else
 			#define BitmapAlphaBlend_Tag	"scalar"
 			const ULONG count = bmp.bmHeight * bmp.bmWidth;
 			RGBQUAD *prgba = static_cast<RGBQUAD *>(bmp.bmBits);
 
-			const WORD red = GetRValue(crDest) * (255 ^ alpha);
-			const WORD green = GetGValue(crDest) * (255 ^ alpha);
-			const WORD blue = GetBValue(crDest) * (255 ^ alpha);
-			for (ULONG x = 0; x < count; x++) {
-				prgba[x].rgbRed = ((prgba[x].rgbRed * alpha) + red) >> 8;
-				prgba[x].rgbGreen = ((prgba[x].rgbGreen * alpha) + green) >> 8;
-				prgba[x].rgbBlue = ((prgba[x].rgbBlue * alpha) + blue) >> 8;
+			const UINT red = GetRValue(crDest) * (255 ^ alpha) + 0x80;
+			const UINT green = GetGValue(crDest) * (255 ^ alpha) + 0x80;
+			const UINT blue = GetBValue(crDest) * (255 ^ alpha) + 0x80;
+			for (ULONG x = 0; x < count; x++, prgba++) {
+				prgba[0].rgbRed = static_cast<BYTE>(alpha_scale_div255(prgba[0].rgbRed, alpha, red));
+				prgba[0].rgbGreen = static_cast<BYTE>(alpha_scale_div255(prgba[0].rgbGreen, alpha, green));
+				prgba[0].rgbBlue = static_cast<BYTE>(alpha_scale_div255(prgba[0].rgbBlue, alpha, blue));
 			}
 #endif
 			#undef BitmapAlphaBlend_Tag

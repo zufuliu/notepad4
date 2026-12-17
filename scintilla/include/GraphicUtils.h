@@ -74,6 +74,15 @@ uint16_t (value + 127) / 255
 	=> (value + 255) >> 8
 */
 
+constexpr unsigned alpha_scale_div255(unsigned fore, unsigned alpha, unsigned back) noexcept {
+	fore = fore*alpha + back;
+	return (fore * 0x0101) >> 16;
+}
+constexpr unsigned alpha_blend_div255(unsigned fore, unsigned alpha, unsigned back) noexcept {
+	fore = fore*alpha + back*(255 ^ alpha) + 128;
+	return (fore * 0x0101) >> 16;
+}
+
 #if NP2_USE_SSE2
 inline __m128i mm_div_epu16_by_255(__m128i i16x8) noexcept {
 	const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);

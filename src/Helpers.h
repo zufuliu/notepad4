@@ -1002,7 +1002,7 @@ inline HBITMAP ResizeImageForCurrentDPI(HBITMAP hbmp) noexcept {
 }
 
 bool BitmapMergeAlpha(HBITMAP hbmp, COLORREF crDest) noexcept;
-bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, BYTE alpha) noexcept;
+bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, UINT alpha) noexcept;
 bool BitmapGrayScale(HBITMAP hbmp) noexcept;
 bool VerifyContrast(COLORREF cr1, COLORREF cr2) noexcept;
 void MakeDarkModeBitmap(HBITMAP hbmp) noexcept;
