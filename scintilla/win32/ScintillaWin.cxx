@@ -576,10 +576,9 @@ HRESULT DirectDevice::CreateDevice() noexcept {
 	hr = pD2DFactory->CreateDevice(pDXGIDevice.Get(), pDirect2DDevice.ReleaseAndGetAddressOf());
 	if (FAILED(hr)) {
 		// Platform::DebugPrintf("Failed to create D2D device 0x%lx\n", hr);
-		return hr;
 	}
 
-	return S_OK;
+	return hr;
 }
 #endif // _WIN32_WINNT >= _WIN32_WINNT_WIN7
 
@@ -1095,7 +1094,7 @@ HRESULT ScintillaWin::SetBackBuffer(IDXGISwapChain1 *pSwapChain) const noexcept 
 	// Bitmap is render target
 	targets.pDeviceContext->SetTarget(pDirect2DBackBuffer.Get());
 
-	return S_OK;
+	return hr;
 }
 
 HRESULT ScintillaWin::CreateSwapChain(HWND hwnd) noexcept {
@@ -1142,7 +1141,7 @@ HRESULT ScintillaWin::CreateSwapChain(HWND hwnd) noexcept {
 
 	// All successful so export swap chain for later presentation
 	pDXGISwapChain = std::move(pSwapChain);
-	return S_OK;
+	return hr;
 }
 #endif // _WIN32_WINNT >= _WIN32_WINNT_WIN7
 
