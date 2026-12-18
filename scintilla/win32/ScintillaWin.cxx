@@ -781,7 +781,6 @@ class ScintillaWin final :
 	void HorizontalScrollMessage(WPARAM wParam);
 	void FullPaint();
 	void FullPaintDC(HDC hdc);
-	bool IsCompatibleDC(HDC hOtherDC) const noexcept;
 	[[nodiscard]] DWORD EffectFromState(DWORD grfKeyState) const noexcept;
 
 	[[nodiscard]] BOOL IsVisible() const noexcept;
@@ -2497,9 +2496,6 @@ sptr_t ScintillaWin::WndProc(Message iMessage, uptr_t wParam, sptr_t lParam) {
 
 		case WM_PRINTCLIENT: {
 			HDC hdc = AsPointer<HDC>(wParam);
-			if (!IsCompatibleDC(hdc)) {
-				return ::DefWindowProc(MainHWND(), msg, wParam, lParam);
-			}
 			FullPaintDC(hdc);
 		}
 		break;
@@ -4113,26 +4109,6 @@ void ScintillaWin::FullPaintDC(HDC hdc) {
 	paintingAllText = true;
 	PaintDC(hdc);
 	paintState = PaintState::notPainting;
-}
-
-namespace {
-
-inline bool CompareDevCap(HDC hdc, HDC hOtherDC, int nIndex) noexcept {
-	return ::GetDeviceCaps(hdc, nIndex) == ::GetDeviceCaps(hOtherDC, nIndex);
-}
-
-}
-
-bool ScintillaWin::IsCompatibleDC(HDC hOtherDC) const noexcept {
-	HDC hdc = ::GetDC(MainHWND());
-	const bool isCompatible =
-		CompareDevCap(hdc, hOtherDC, TECHNOLOGY) &&
-		CompareDevCap(hdc, hOtherDC, LOGPIXELSY) &&
-		CompareDevCap(hdc, hOtherDC, LOGPIXELSX) &&
-		CompareDevCap(hdc, hOtherDC, BITSPIXEL) &&
-		CompareDevCap(hdc, hOtherDC, PLANES);
-	::ReleaseDC(MainHWND(), hdc);
-	return isCompatible;
 }
 
 // https://docs.microsoft.com/en-us/windows/desktop/api/oleidl/nf-oleidl-idroptarget-dragenter
