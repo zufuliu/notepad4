@@ -581,6 +581,7 @@ BEGIN
 		MENUITEM "Configurações de Linha &Longa...",	IDM_VIEW_LONGLINESETTINGS
 		MENUITEM "Configurações de Autocompletar...",	IDM_VIEW_AUTOCOMPLETION_SETTINGS
 		MENUITEM "Autocompletar I&gnorar Maiúsculas/Minúsculas",	IDM_VIEW_AUTOCOMPLETION_IGNORECASE
+		MENUITEM "Desativar modo Sobrescrever (sempre Inserir)(&D)",		IDM_VIEW_DISABLE_OVERTYPE
 		MENUITEM "Ativar Método de Entrada LaTe&X",		IDM_SET_LATEX_INPUT_METHOD
 		POPUP "Opções de Seleção e &Edição"
 		BEGIN

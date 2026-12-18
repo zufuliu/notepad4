@@ -581,6 +581,7 @@ BEGIN
 		MENUITEM "&Zeilenlänge anpassen...",			IDM_VIEW_LONGLINESETTINGS
 		MENUITEM "Auto&vervollständigung...",			IDM_VIEW_AUTOCOMPLETION_SETTINGS
 		MENUITEM "Autovervollst. i&gnoriert Groß/Klein",	IDM_VIEW_AUTOCOMPLETION_IGNORECASE
+		MENUITEM "Overtypmodus deaktivieren (immer Einfügen)(&D)",		IDM_VIEW_DISABLE_OVERTYPE
 		MENUITEM "LaTe&X Eingabemethode aktivieren",	IDM_SET_LATEX_INPUT_METHOD
 		POPUP "Auswahl- und &Bearbeitungsoptionen"
 		BEGIN

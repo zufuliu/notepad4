@@ -581,6 +581,7 @@ BEGIN
 		MENUITEM "&Long Line Settings...",			IDM_VIEW_LONGLINESETTINGS
 		MENUITEM "&Auto Completion Settings...",	IDM_VIEW_AUTOCOMPLETION_SETTINGS
 		MENUITEM "Auto Completion I&gnore Case",	IDM_VIEW_AUTOCOMPLETION_IGNORECASE
+		MENUITEM "&Disable Overtype (Always Insert)",	IDM_VIEW_DISABLE_OVERTYPE
 		MENUITEM "Enable LaTe&X Input Method",		IDM_SET_LATEX_INPUT_METHOD
 		POPUP "Select and &Edit Options"
 		BEGIN

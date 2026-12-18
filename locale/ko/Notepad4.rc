@@ -581,6 +581,7 @@ BEGIN
 		MENUITEM "긴 줄 설정(&L)...",									IDM_VIEW_LONGLINESETTINGS
 		MENUITEM "자동 완성 설정(&A)...",								IDM_VIEW_AUTOCOMPLETION_SETTINGS
 		MENUITEM "대소문자 무시 자동 완성(&G)",							IDM_VIEW_AUTOCOMPLETION_IGNORECASE
+		MENUITEM "겹쳐쓰기 모드 비활성화(항상 삽입)(&D)",		IDM_VIEW_DISABLE_OVERTYPE
 		MENUITEM "LaTeX 입력 방식 사용(&X)",								IDM_SET_LATEX_INPUT_METHOD
 		POPUP "옵션 선택 및 편집(&E)"
 		BEGIN
