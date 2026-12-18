@@ -100,6 +100,7 @@ public:
 using namespace Scintilla;
 using namespace Scintilla::Internal;
 
+#if !defined(NP2_SIMD_VARIANT_ONLY)
 namespace {
 
 template <typename POS>
@@ -826,6 +827,8 @@ void CellBuffer::ResetLineEnds() {
 	}
 }
 
+#endif // !NP2_SIMD_VARIANT_ONLY
+
 namespace {
 
 CountWidths CountCharacterWidthsUTF8(std::string_view sv) noexcept {
@@ -843,6 +846,7 @@ CountWidths CountCharacterWidthsUTF8(std::string_view sv) noexcept {
 
 }
 
+#if !defined(NP2_SIMD_VARIANT_ONLY)
 bool CellBuffer::MaintainingLineCharacterIndex() const noexcept {
 	return plv->LineCharacterIndex() != LineCharacterIndexType::None;
 }
@@ -862,7 +866,29 @@ void CellBuffer::RecalculateIndexLineStarts(Sci::Line lineFirst, Sci::Line lineL
 	}
 }
 
-void CellBuffer::BasicInsertString(const Sci::Position position, const char * const s, const Sci::Position insertLength) {
+// Keep the allocating SplitVector operations in the baseline translation unit.
+void CellBuffer::InsertTextAndStyle(Sci::Position position, const char *s, Sci::Position insertLength) {
+	substance.InsertFromArray(position, s, insertLength);
+	if (hasStyles) {
+		style.InsertValue(position, insertLength, 0);
+	}
+}
+
+#if defined(NP2_RUNTIME_SIMD)
+decltype(&CellBuffer::BasicInsertString) CellBuffer::insertStringImpl = &CellBuffer::BasicInsertStringSSE2;
+
+void CellBuffer::BasicInsertString(Sci::Position position, const char *s, Sci::Position insertLength) {
+	(this->*insertStringImpl)(position, s, insertLength);
+}
+#define NP2_INSERT_METHOD BasicInsertStringSSE2
+#else
+#define NP2_INSERT_METHOD BasicInsertString
+#endif
+#else
+#define NP2_INSERT_METHOD BasicInsertStringAVX2
+#endif // !NP2_SIMD_VARIANT_ONLY
+
+void CellBuffer::NP2_INSERT_METHOD(const Sci::Position position, const char * const s, const Sci::Position insertLength) {
 	if (insertLength == 0)
 		return;
 	PLATFORM_ASSERT(insertLength > 0);
@@ -889,15 +915,7 @@ void CellBuffer::BasicInsertString(const Sci::Position position, const char * co
 			UTF8IsValid(std::string_view(s, insertLength));
 	}
 
-{
-	// const ElapsedPeriod period;
-	substance.InsertFromArray(position, s, insertLength);
-	if (hasStyles) {
-		style.InsertValue(position, insertLength, 0);
-	}
-	// const double duration = period.Duration()*1e3;
-	// printf("InsertFromArray duration=%.6f\n", duration);
-}
+	InsertTextAndStyle(position, s, insertLength);
 
 	const bool atLineStart = plv->LineStart(lineInsert - 1) == position;
 	// Point all the lines after the insertion point further along in the buffer
@@ -1347,6 +1365,9 @@ void CellBuffer::BasicInsertString(const Sci::Position position, const char * co
 	}
 }
 
+#undef NP2_INSERT_METHOD
+
+#if !defined(NP2_SIMD_VARIANT_ONLY)
 void CellBuffer::BasicDeleteChars(const Sci::Position position, const Sci::Position deleteLength) {
 	if (deleteLength == 0)
 		return;
@@ -1714,3 +1735,4 @@ Sci::Position CellBuffer::EditionNextDelete(Sci::Position pos) const noexcept {
 	}
 	return Length() + 1;
 }
+#endif // !NP2_SIMD_VARIANT_ONLY
