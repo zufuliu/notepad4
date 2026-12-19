@@ -472,12 +472,8 @@ void EditDetectEOLMode(LPCSTR lpData, DWORD cbData, EditFileIOStatus &status) no
 	}
 
 	if (ptr < end) {
-		uint8_t buffer[sizeof(__m512i)];
-		const __m512i zero = _mm512_setzero_si512();
-		_mm512_storeu_si512(buffer, zero);
-		__movsb(buffer, ptr, end - ptr);
-
-		const __m512i chunk = _mm512_loadu_si512(ptr);
+		const __mmask64 mask = bit_zero_high_u64(UINT64_MAX, static_cast<uint32_t>(end - ptr));
+		const __m512i chunk = _mm512_maskz_loadu_epi8(mask, ptr);
 		uint64_t maskLF = _mm512_cmpeq_epi8_mask(chunk, vectLF);
 		uint64_t maskCR = _mm512_cmpeq_epi8_mask(chunk, vectCR);
 

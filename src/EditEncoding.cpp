@@ -2099,9 +2099,9 @@ static const char *CheckUTF7(const char *pTest, DWORD nLength) noexcept {
 
 	nLength &= sizeof(__m512i) - 1;
 	if (nLength != 0) {
-		const __m512i chunk = _mm512_loadu_si512(pt);
-		uint64_t mask = _mm512_movepi8_mask(chunk);
-		mask = bit_zero_high_u64(mask, nLength);
+		__mmask64 mask = bit_zero_high_u64(UINT64_MAX, nLength);
+		const __m512i chunk = _mm512_maskz_loadu_epi8(mask, pt);
+		mask = _mm512_movepi8_mask(chunk);
 		return mask ? pt : nullptr;
 	}
 	return nullptr;
