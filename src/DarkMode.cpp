@@ -21,7 +21,7 @@ https://github.com/zufuliu/notepad4-test/tree/main/darkmode
 #include <vsstyle.h>
 #include <vssym32.h>
 #include <dlgs.h>
-// #include "config.h"
+#include "config.h"
 #include "Sci_Position.h"
 #include "Helpers.h"
 #include "DarkMode.h"
@@ -831,7 +831,7 @@ LRESULT CALLBACK ButtonSubclass(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lPar
 
 namespace { // StatusBar, ResizeGrip
 
-void paintStatusBar(HWND hwnd, HDC hdc) noexcept {
+void paintStatusBar(HWND hwnd, HDC hdc, RECT &rcClient) noexcept {
 	struct {
 		int horizontal = 0; // horizontal not used
 		int vertical = 0;
@@ -846,9 +846,6 @@ void paintStatusBar(HWND hwnd, HDC hdc) noexcept {
 
 	SetBkMode(hdc, TRANSPARENT);
 	SetTextColor(hdc, DarkColor_TextColor);
-
-	RECT rcClient{};
-	GetClientRect(hwnd, &rcClient);
 	FillRect(hdc, &rcClient, GetDarkBrush(DarkBrush_BackgroundBrush));
 
 	const bool hasSizeGrip = !IsZoomed(hwndMain);
@@ -949,15 +946,19 @@ LRESULT CALLBACK StatusBarSubclass(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM l
 		NP2HeapFree(paint);
 	} else if (DarkMode_IsActive()) {
 		switch (umsg) {
-		case WM_ERASEBKGND:
+		case WM_ERASEBKGND: {
+			RECT rc{};
+			GetClientRect(hwnd, &rc);
+			FillRect(AsPointer<HDC>(wParam), &rc, GetDarkBrush(DarkBrush_BackgroundBrush));
 			return TRUE;
+		}
 
 		case WM_PAINT: {
 			PAINTSTRUCT ps{};
 			RECT rcClient{};
 			HDC hdc = BeginPaint(hwnd, &ps);
 			if (paint->BeginPaint(hwnd, hdc, ps, rcClient)) {
-				paintStatusBar(hwnd, paint->hMemDC);
+				paintStatusBar(hwnd, paint->hMemDC, rcClient);
 				paint->EndPaint(hdc, ps);
 			}
 			EndPaint(hwnd, &ps);
@@ -1004,6 +1005,19 @@ LRESULT CALLBACK ResizeGripSubclass(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM 
 }
 
 namespace { // Rebar, Toolbar
+
+LRESULT CALLBACK RebarSubclass(HWND hwnd, UINT umsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) noexcept {
+	UNREFERENCED_PARAMETER(dwRefData);
+	if (umsg == WM_NCDESTROY) {
+		RemoveWindowSubclass(hwnd, RebarSubclass, uIdSubclass);
+	} else if (umsg == WM_ERASEBKGND && DarkMode_IsActive()) {
+		RECT rc{};
+		GetClientRect(hwnd, &rc);
+		FillRect(AsPointer<HDC>(wParam), &rc, GetDarkBrush(DarkBrush_DlgBackgroundBrush));
+		return TRUE;
+	}
+	return DefSubclassProc(hwnd, umsg, wParam, lParam);
+}
 
 LRESULT prePaintToolbarItem(LPNMTBCUSTOMDRAW lptbcd) noexcept {
 	// Set colors
@@ -1108,17 +1122,6 @@ COLORREF DarkMode_GetRebarBackColor() noexcept {
 	return DarkMode_IsActive()? static_cast<COLORREF>(DarkColor_DlgBackgroundColor) : GetSysColor(COLOR_3DFACE);
 }
 
-LRESULT DarkMode_RebarCustomDraw(LPARAM lParam) noexcept {
-	if (DarkMode_IsActive()) {
-		auto * const lpnmcd = AsPointer<LPNMCUSTOMDRAW>(lParam);
-		if (lpnmcd->dwDrawStage == CDDS_PREPAINT) {
-			FillRect(lpnmcd->hdc, &lpnmcd->rc, GetDarkBrush(DarkBrush_DlgBackgroundBrush));
-			return CDRF_SKIPDEFAULT;
-		}
-	}
-	return FALSE;
-}
-
 LRESULT DarkMode_ToolbarCustomDraw(LPARAM lParam) noexcept {
 	if (DarkMode_IsActive()) {
 		auto * const lptbcd = AsPointer<LPNMTBCUSTOMDRAW>(lParam);
@@ -1178,9 +1181,11 @@ HRESULT DarkDialogDrawItem(HWND hwnd, LPARAM lParam) noexcept {
 
 	// Map the native color coverage onto the dialog's neutral dark palette.
 	constexpr BYTE darkBack = GetRValue(DarkColor_CtrlBackgroundColor);
-	const UINT darkText = ((native.itemState & ODS_DISABLED)? GetRValue(DarkColor_DisabledTextColor) : GetRValue(DarkColor_TextColor)) - darkBack;
+	constexpr UINT normal = (GetRValue(DarkColor_TextColor) - darkBack)*0x0101;
+	constexpr UINT disabled = (GetRValue(DarkColor_DisabledTextColor) - darkBack)*0x0101;
+	const UINT darkText = (native.itemState & ODS_DISABLED)? disabled : normal;
 	BYTE colorMap[256];
-	UINT increment = 128;
+	UINT increment = (darkBack << 16) + 0x80*0x0101;
 #if defined(__clang__)
 	#pragma clang loop vectorize(disable)
 #elif defined(__GNUC__)
@@ -1188,7 +1193,7 @@ HRESULT DarkDialogDrawItem(HWND hwnd, LPARAM lParam) noexcept {
 #endif
 	for (UINT i = 0; i < COUNTOF(colorMap); i++) {
 		// set colorMap[0xFF ^ i] instead of colorMap[i] to prevent auto vectorize generate large code
-		colorMap[0xFF - i] = static_cast<BYTE>(darkBack + (increment >> 8));
+		colorMap[0xFF - i] = static_cast<BYTE>(increment >> 16);
 		increment += darkText;
 	}
 
@@ -1439,7 +1444,7 @@ BOOL CALLBACK RefreshTopLevelProc(HWND hwnd, LPARAM lParam) noexcept {
 	if (hwnd != hwndMain && (GetWindowStyle(hwnd) & WS_DLGFRAME)) {
 		DWORD_PTR dwRefData = 0;
 		const BOOL managed = GetWindowSubclass(hwnd, DarkDialogProc, 0, &dwRefData);
-		if (managed || GetWindowInstance(hwnd) == g_hInstance) {
+		if (managed || GetWindowInstance(hwnd) == g_exeInstance) {
 			if (!managed) {
 				SetWindowSubclass(hwnd, DarkDialogProc, 0, dwRefData);
 			}
@@ -1571,6 +1576,10 @@ void DarkMode_SetAppDarkMode(BOOL dark) noexcept {
 	fnFlushMenuThemes();
 }
 
+HBRUSH DarkMode_GetBackgroundBrush() noexcept {
+	return DarkMode_IsActive()? GetDarkBrush(DarkBrush_BackgroundBrush) : AsPointer<HBRUSH, ULONG_PTR>(COLOR_3DFACE + 1);
+}
+
 NP2_noinline
 void DarkMode_SetDarkTitleBar(HWND hwnd, BOOL dark) noexcept {
 	// if (fnDwmSetWindowAttribute) {
@@ -1631,13 +1640,16 @@ NP2_noinline
 void DarkMode_OnDarkModeChange(HWND hwnd) noexcept {
 	const BOOL dark = DarkMode_IsActive();
 	DarkEnumParam param {};
+	HBRUSH hbrBackground;
 	if (dark) {
+		hbrBackground = GetDarkBrush(DarkBrush_BackgroundBrush);
 		param.theme = getDarkModeThemeName();
 		param.explorerTheme = L"DarkMode_Explorer";
 		param.textColor = DarkColor_ViewTextColor;
 		param.backColor = DarkColor_ViewBackgroundColor;
 		param.flag = DarkMode_SupportDarkTheme()? (DarkEnumFlag_Active | DarkEnumFlag_HandleTreeList) : (DarkEnumFlag_Active | DarkEnumFlag_HandleTreeList | DarkEnumFlag_NeedDarkTheme);
 	} else {
+		hbrBackground = AsPointer<HBRUSH, ULONG_PTR>(COLOR_3DFACE + 1);
 		param.theme = L"Explorer";
 		param.explorerTheme = L"Explorer";
 		param.flag = DarkEnumFlag_HandleTreeList;
@@ -1646,6 +1658,7 @@ void DarkMode_OnDarkModeChange(HWND hwnd) noexcept {
 	}
 
 	DarkMode_SetAppDarkMode(dark);
+	SetClassLongPtr(hwnd, GCLP_HBRBACKGROUND, AsInteger<LONG_PTR>(hbrBackground));
 	DarkMode_SetDarkTitleBar(hwnd, dark);
 	MsgThemeChanged(hwnd, 0, 0);
 	SetWindowTheme(hwndEdit, param.explorerTheme, nullptr);
@@ -1653,8 +1666,9 @@ void DarkMode_OnDarkModeChange(HWND hwnd) noexcept {
 	EnumThreadWindows(GetCurrentThreadId(), RefreshTopLevelProc, AsInteger<LPARAM>(&param));
 }
 
-void DarkMode_ApplyToBars(HWND hwndToolbar, HWND hwndStatus) noexcept {
+void DarkMode_ApplyToBars(HWND hwndToolbar, HWND hwndReBar, HWND hwndStatus) noexcept {
 	if (DarkMode_IsActive()) {
+		SetWindowSubclass(hwndReBar, RebarSubclass, 0, 0);
 		COLORSCHEME scheme{};
 		scheme.dwSize = sizeof(COLORSCHEME);
 		scheme.clrBtnHighlight = DarkColor_BackgroundColor;

@@ -318,7 +318,8 @@ PRectangle ListBoxX::GetDesiredRect() {
 	}
 #endif
 
-	maxCharWidth = static_cast<int>(std::ceil(surfaceItem->WidthText(fontWin.get(), "W")));
+	constexpr char text[2] = {'W', '\0'};
+	maxCharWidth = static_cast<int>(std::ceil(surfaceItem->WidthText(fontWin.get(), {text, 1})));
 
 	width = std::max(width, textSize);
 	width = std::max<int>(width, (maxItemCharacters + 1) * aveCharWidth);

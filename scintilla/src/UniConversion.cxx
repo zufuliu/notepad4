@@ -177,6 +177,9 @@ size_t UTF16FromUTF8(std::string_view svu8, wchar_t *tbuf, size_t tlen) noexcept
 		}
 		ui++;
 	}
+	if (ui < tlen) {
+		tbuf[ui] = '\0';
+	}
 	return ui;
 }
 

@@ -8,8 +8,8 @@ enum DialogRefData {
 	DialogRefData_DefaultPosition,
 	DialogRefData_CustomizeToolbar,
 	DialogRefData_ComboBoxEx, // not dialog
-	DialogRefData_ChooseColor,
 	DialogRefData_ChooseFont,
+	DialogRefData_ChooseColor,
 	DialogRefData_PropSheetPage,
 	DialogRefData_PropSheetMain,
 	DialogRefData_MaxValue,
@@ -44,13 +44,13 @@ void DialogHook_Stop() noexcept;
 void DarkMode_Init(const OSVERSIONINFOW &version) noexcept;
 void DarkMode_Cleanup() noexcept;
 void DarkMode_SetAppDarkMode(BOOL dark) noexcept;
+HBRUSH DarkMode_GetBackgroundBrush() noexcept;
 void DarkMode_SetDarkTitleBar(HWND hwnd, BOOL dark) noexcept;
 void DarkMode_HandleSettingChange(HWND hwnd, LPARAM lParam) noexcept;
 void DarkMode_ResolveStyleTheme(int theme) noexcept;
 void DarkMode_OnDarkModeChange(HWND hwnd) noexcept;
-void DarkMode_ApplyToBars(HWND hwndToolbar, HWND hwndStatus) noexcept;
+void DarkMode_ApplyToBars(HWND hwndToolbar, HWND hwndReBar, HWND hwndStatus) noexcept;
 COLORREF DarkMode_GetRebarBackColor() noexcept;
-LRESULT DarkMode_RebarCustomDraw(LPARAM lParam) noexcept;
 LRESULT DarkMode_ToolbarCustomDraw(LPARAM lParam) noexcept;
 void DarkMode_InitDialog(HWND hwnd, DWORD_PTR dwRefData = DialogRefData_CenterParent) noexcept;
 void DarkMode_InitFileListView(HWND hwndLV, DWORD exStyle = 0) noexcept;

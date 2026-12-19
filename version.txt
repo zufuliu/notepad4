@@ -4,21 +4,21 @@ git clone https://github.com/XhmikosR/notepad2-mod.git
 
 Scintilla (upstream)
 hg clone http://hg.code.sf.net/p/scintilla/code scintilla
-5.6.9
-2026-11-22 10003:cccf3094accd
+5.7.0
+2026-12-04 10010:415e283f8c58
 
 Lexilla (upstream)
 git clone https://github.com/ScintillaOrg/lexilla.git
-5.5.5
-2026-11-24 4f0cf899f01497e7f45ab4c5ffee1cdbf27f86b8
+5.6.0
+2026-12-05 c7e25ae29a13382829463c4905a8a5c3874688ef
 
 SciTE (upstream)
 hg clone http://hg.code.sf.net/p/scintilla/scite
-5.6.9
-2026-11-22 6721:49714aea8d96
+5.7.0
+2026-12-05 6730:cc48bbf64046
 
 Boost regex 7.0.1
-1.91 https://github.com/boostorg/regex
+1.93 https://github.com/boostorg/regex
 git clone -b develop https://github.com/boostorg/regex.git
 2026-05-22 a640597d6e118bf76ca2067b629fa1336f58409a
 

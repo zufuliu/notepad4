@@ -122,11 +122,19 @@ inline ColourRGBA AlphaBlend(ColourRGBA fore, ColourRGBA back, unsigned int alph
 
 #else
 constexpr ColourRGBA MixAlpha(ColourRGBA colour, ColourRGBA other) noexcept {
-	return ColourRGBA::MixAlpha(colour, other);
+	unsigned int alpha = other.GetAlpha();
+	const unsigned int red = alpha_blend_div255(other.GetRed(), alpha, colour.GetRed());
+	const unsigned int green = alpha_blend_div255(other.GetGreen(), alpha, colour.GetGreen());
+	const unsigned int blue = alpha_blend_div255(other.GetBlue(), alpha, colour.GetBlue());
+	alpha = alpha_blend_div255(alpha, alpha, colour.GetAlpha());
+	return ColourRGBA(red, green, blue, alpha);
 }
 
 constexpr ColourRGBA AlphaBlend(ColourRGBA fore, ColourRGBA back, unsigned int alpha) noexcept {
-	return ColourRGBA::AlphaBlend(fore, back, alpha);
+	const unsigned int red = alpha_blend_div255(fore.GetRed(), alpha, back.GetRed());
+	const unsigned int green = alpha_blend_div255(fore.GetGreen(), alpha, back.GetGreen());
+	const unsigned int blue = alpha_blend_div255(fore.GetBlue(), alpha, back.GetBlue());
+	return ColourRGBA(red, green, blue);
 }
 #endif
 

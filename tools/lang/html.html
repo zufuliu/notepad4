@@ -1,5 +1,5 @@
 <!--
-https://whatwg.org/ 30 October 2026
+https://whatwg.org/ 12 December 2026
 HTML 4.01 https://www.w3.org/TR/html4/ 27 March 2018
 XHTML 2.0 https://www.w3.org/TR/xhtml2/ 16 December 2010
 XHTML 1.0 https://www.w3.org/TR/xhtml1/ 27 March 2018
@@ -16,6 +16,7 @@ https://developer.mozilla.org/en-US/docs/Web/HTML
 	autocorrect="on off"
 	autofocus
 	contenteditable="true false plaintext-only"
+	customelementregistry="true false"
 	dir="ltr rtl auto"
 	draggable="true false"
 	enterkeyhint="enter done go next previous search send"
@@ -264,7 +265,7 @@ https://developer.mozilla.org/en-US/docs/Web/HTML
 		<!-- Embedded content https://html.spec.whatwg.org/multipage/embedded-content.html -->
 		<picture></picture>
 		<source src type srcset sizes="auto" media width height>
-		<img alt src srcset sizes crossorigin usemap ismap width height
+		<img alt src srcset sizes crossorigin usemap ismap controls width height
 		decoding="sync async auto" loading="lazy eager" referrerpolicy fetchpriority>
 		<!-- https://html.spec.whatwg.org/multipage/iframe-embed-object.html -->
 		<!-- https://www.w3.org/TR/permissions-policy/ 26 October 2026 -->
@@ -279,7 +280,7 @@ https://developer.mozilla.org/en-US/docs/Web/HTML
 		<video src crossorigin poster
 		preload="none metadata auto"
 		autoplay playsinline loop muted controls width height></video>
-		<audio src crossorigin preload autoplay loop muted controls></audio>
+		<audio src crossorigin preload autoplay loop muted controls loading></audio>
 		<track kind="subtitles captions descriptions chapters metadata"
 		src srclang label default
 		onchange
@@ -320,7 +321,7 @@ https://developer.mozilla.org/en-US/docs/Web/HTML
 			<input accept="audio video image"
 				alpha alt autocomplete checked colorspace="limited-srgb display-p3"
 				dirname disabled form formaction formenctype formmethod formnovalidate formtarget
-				height list max maxlength min minlength multiple name pattern placeholder popovertarget popovertargetaction readonly required size src step
+				height list max maxlength min minlength multiple name pattern placeholder popovertarget popovertargetaction readonly required size src step switch
 				type="hidden text search tel url email password date month week time datetime-local number range color checkbox radio file submit image reset button"
 				value width title>
 			<!-- https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element -->

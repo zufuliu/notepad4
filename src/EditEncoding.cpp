@@ -1749,17 +1749,30 @@ bool IsUTF8(const char *data, DWORD length) noexcept {
 	// Deal with any bytes remaining. Rather than making a separate scalar path,
 	// just fill in a buffer, reading bytes only up to length, and load from that.
 	if (offset < length) {
+#if NP2_USE_AVX512
+		uint32_t mask = bit_zero_high_u32(UINT32_MAX, length - offset);
+		const char * const ptr = data + offset;
+		const __m256i bytes = _mm256_maskz_loadu_epi8(mask, ptr);
+		mask = (mask << 1) | (offset != 0);
+		const __m256i shifted_bytes = _mm256_maskz_loadu_epi8(mask, ptr - 1);
+
+#else // NP2_USE_AVX2
 		uint8_t buffer[sizeof(__m256i) + 1];
 		_mm256_storeu_si256(reinterpret_cast<__m256i *>(buffer), _mm256_setzero_si256());
 		buffer[sizeof(__m256i)] = 0;
-
+#if 0
 		if (offset != 0) {
 			buffer[0] = data[offset - 1];
 		}
 		__movsb(buffer + 1, reinterpret_cast<const uint8_t *>(data + offset), length - offset);
-
+#else
+		uint8_t *ptr = buffer + (offset == 0);
+		offset -= (offset != 0);
+		__movsb(ptr, reinterpret_cast<const uint8_t *>(data + offset), length - offset);
+#endif
 		const __m256i shifted_bytes = _mm256_loadu_si256(reinterpret_cast<__m256i *>(buffer));
 		const __m256i bytes = _mm256_loadu_si256(reinterpret_cast<__m256i *>(buffer + 1));
+#endif // NP2_USE_AVX2
 		if (!z_validate_vec_avx2(bytes, shifted_bytes, &last_cont)) {
 			return false;
 		}
@@ -1908,12 +1921,16 @@ static inline bool z_validate_utf8_sse4(const char *data, DWORD length) noexcept
 		uint8_t buffer[sizeof(__m128i) + 1];
 		_mm_storeu_ps(reinterpret_cast<float *>(buffer), _mm_setzero_ps());
 		buffer[sizeof(__m128i)] = 0;
-
+#if 0
 		if (offset != 0) {
 			buffer[0] = data[offset - 1];
 		}
 		__movsb(buffer + 1, reinterpret_cast<const uint8_t *>(data + offset), length - offset);
-
+#else
+		uint8_t *ptr = buffer + (offset == 0);
+		offset -= (offset != 0);
+		__movsb(ptr, reinterpret_cast<const uint8_t *>(data + offset), length - offset);
+#endif
 		const __m128i shifted_bytes = _mm_loadu_si128(reinterpret_cast<__m128i *>(buffer));
 		const __m128i bytes = _mm_loadu_si128(reinterpret_cast<__m128i *>(buffer + 1));
 		if (!z_validate_vec_sse4(bytes, shifted_bytes, &last_cont)) {
@@ -2117,9 +2134,9 @@ static const char *CheckUTF7(const char *pTest, DWORD nLength) noexcept {
 
 	nLength &= sizeof(__m512i) - 1;
 	if (nLength != 0) {
-		const __mmask64 valid = (uint64_t{1} << nLength) - 1;
-		const __m512i chunk = _mm512_maskz_loadu_epi8(valid, pt);
-		const uint64_t mask = _mm512_movepi8_mask(chunk);
+		__mmask64 mask = bit_zero_high_u64(UINT64_MAX, nLength);
+		const __m512i chunk = _mm512_maskz_loadu_epi8(mask, pt);
+		mask = _mm512_movepi8_mask(chunk);
 		return mask ? pt : nullptr;
 	}
 	return nullptr;

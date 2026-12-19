@@ -368,45 +368,45 @@ void SurfaceGDI::RoundedRectangle(PRectangle rc, FillStroke fillStroke) noexcept
 }
 
 #if NP2_USE_AVX2
-inline DWORD RGBQuadMultiplied(ColourRGBA colour) noexcept {
-	__m128i i16x4Color = rgba_to_bgra_epi16_sse4_si32(colour.AsInteger());
-	const __m128i i16x4Alpha = _mm_shufflelo_epi16(i16x4Color, 0xff);
-	i16x4Color = _mm_mullo_epi16(i16x4Color, i16x4Alpha);
-	i16x4Color = mm_div_epu16_by_255(i16x4Color);
-	i16x4Color = _mm_blend_epi16(i16x4Alpha, i16x4Color, 7);
-	return pack_color_epi16_sse2_si32(i16x4Color);
+inline __m128i RGBQuadMultiplied(const FillStroke &fillStroke) noexcept {
+	__m128i i16x8Color = _mm_shuffle_epi32(*(reinterpret_cast<const __m128i *>(&fillStroke)), _MM_SHUFFLE(3, 2, 2, 0));
+	i16x8Color = _mm_cvtepu8_epi16(i16x8Color);
+	i16x8Color = _mm_shufflehi_epi16(_mm_shufflelo_epi16(i16x8Color, _MM_SHUFFLE(3, 0, 1, 2)), _MM_SHUFFLE(3, 0, 1, 2));
+	__m128i i16x8Alpha = _mm_shufflehi_epi16(_mm_shufflelo_epi16(i16x8Color, 0xff), 0xff);
+
+	i16x8Color = _mm_mullo_epi16(i16x8Color, i16x8Alpha);
+	i16x8Color = mm_div_epu16_by_255(i16x8Color);
+	i16x8Color = _mm_blend_epi16(i16x8Alpha, i16x8Color, 0x77);
+
+	i16x8Color = pack_color_epi16_sse2_si128(i16x8Color);
+	return i16x8Color;
 }
 
 #elif NP2_USE_SSE2
-inline DWORD RGBQuadMultiplied(ColourRGBA colour) noexcept {
-	const uint32_t rgba = bswap32(colour.AsInteger());
-	__m128i i16x4Color = unpack_color_epi16_sse2_si32(rgba);
-	const __m128i i16x4Alpha = _mm_shufflelo_epi16(i16x4Color, 0);
-	i16x4Color = _mm_mullo_epi16(i16x4Color, i16x4Alpha);
-	i16x4Color = mm_div_epu16_by_255(i16x4Color);
+inline __m128i RGBQuadMultiplied(const FillStroke &fillStroke) noexcept {
+	__m128i origin = _mm_loadu_si128(reinterpret_cast<const __m128i *>(&fillStroke));
+	origin = _mm_shuffle_epi32(origin, _MM_SHUFFLE(3, 2, 2, 0));
+	__m128i i16x8Color = _mm_unpacklo_epi8(origin, _mm_setzero_si128());
+	i16x8Color = _mm_shufflehi_epi16(_mm_shufflelo_epi16(i16x8Color, _MM_SHUFFLE(3, 0, 1, 2)), _MM_SHUFFLE(3, 0, 1, 2));
+	__m128i i16x8Alpha = _mm_shufflehi_epi16(_mm_shufflelo_epi16(i16x8Color, 0xff), 0xff);
 
-	const uint32_t color = bgr_from_abgr_epi16_sse2_si32(i16x4Color);
-	return color | (rgba << 24);
+	i16x8Color = _mm_mullo_epi16(i16x8Color, i16x8Alpha);
+	i16x8Color = mm_div_epu16_by_255(i16x8Color);
+
+	i16x8Color = pack_color_epi16_sse2_si128(i16x8Color);
+	i16x8Color = _mm_and_si128(_mm_set1_epi32(0x00ffffff), i16x8Color);
+	origin = _mm_andnot_si128(_mm_set1_epi32(0x00ffffff), origin);
+	i16x8Color = _mm_or_si128(origin, i16x8Color);
+	return i16x8Color;
 }
 
 #else
 // make a GDI RGBQUAD as DWORD.
-template <typename T>
-constexpr DWORD RGBQuad(T alpha, T red, T green, T blue) noexcept {
+constexpr DWORD RGBQuadMultiplied(DWORD alpha, DWORD red, DWORD green, DWORD blue) noexcept {
+	red = alpha_scale_div255(red, alpha, 0x80);
+	green = alpha_scale_div255(green, alpha, 0x80);
+	blue = alpha_scale_div255(blue, alpha, 0x80);
 	return (alpha << 24) | (red << 16) | (green << 8) | blue;
-}
-
-template <typename T>
-constexpr T AlphaScaled(T component, T alpha) noexcept {
-	return static_cast<T>(component * alpha / 255);
-}
-
-template <typename T>
-constexpr DWORD RGBQuadMultiplied(T alpha, T red, T green, T blue) noexcept {
-	red = AlphaScaled(red, alpha);
-	green = AlphaScaled(green, alpha);
-	blue = AlphaScaled(blue, alpha);
-	return RGBQuad(alpha, red, green, blue);
 }
 
 constexpr DWORD RGBQuadMultiplied(ColourRGBA colour) noexcept {
@@ -537,8 +537,24 @@ void SurfaceGDI::AlphaRectangle(PRectangle rc, XYPOSITION cornerSize, FillStroke
 			const LONG corner = std::min(static_cast<LONG>(cornerSize), (std::min(size.cx, size.cy) / 2) - 2);
 
 			constexpr DWORD valEmpty = 0;
+#if NP2_USE_AVX2
+			const __m128i i16x8Color = RGBQuadMultiplied(fillStroke);
+			const DWORD valFill = _mm_cvtsi128_si32(i16x8Color);
+			const DWORD valOutline = _mm_extract_epi32(i16x8Color, 1);
+#elif NP2_USE_SSE2
+			const __m128i i16x8Color = RGBQuadMultiplied(fillStroke);
+	#if defined(_WIN64)
+			const uint64_t colour = _mm_cvtsi128_si64(i16x8Color);
+			const DWORD valFill = static_cast<DWORD>(colour);
+			const DWORD valOutline = colour >> 32;
+	#else
+			const DWORD valFill = _mm_cvtsi128_si32(i16x8Color);
+			const DWORD valOutline = _mm_cvtsi128_si32(_mm_shuffle_epi32(i16x8Color, _MM_SHUFFLE(1, 1, 1, 1)));
+	#endif
+#else
 			const DWORD valFill = RGBQuadMultiplied(fillStroke.fill.colour);
 			const DWORD valOutline = RGBQuadMultiplied(fillStroke.stroke.colour);
+#endif
 
 			// Draw a framed rectangle
 			for (int y = 0; y < size.cy; y++) {

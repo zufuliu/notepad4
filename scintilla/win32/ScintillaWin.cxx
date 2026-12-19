@@ -576,10 +576,9 @@ HRESULT DirectDevice::CreateDevice() noexcept {
 	hr = pD2DFactory->CreateDevice(pDXGIDevice.Get(), pDirect2DDevice.ReleaseAndGetAddressOf());
 	if (FAILED(hr)) {
 		// Platform::DebugPrintf("Failed to create D2D device 0x%lx\n", hr);
-		return hr;
 	}
 
-	return S_OK;
+	return hr;
 }
 #endif // _WIN32_WINNT >= _WIN32_WINNT_WIN7
 
@@ -781,7 +780,6 @@ class ScintillaWin final :
 	void HorizontalScrollMessage(WPARAM wParam);
 	void FullPaint();
 	void FullPaintDC(HDC hdc);
-	bool IsCompatibleDC(HDC hOtherDC) const noexcept;
 	[[nodiscard]] DWORD EffectFromState(DWORD grfKeyState) const noexcept;
 
 	[[nodiscard]] BOOL IsVisible() const noexcept;
@@ -1096,7 +1094,7 @@ HRESULT ScintillaWin::SetBackBuffer(IDXGISwapChain1 *pSwapChain) const noexcept 
 	// Bitmap is render target
 	targets.pDeviceContext->SetTarget(pDirect2DBackBuffer.Get());
 
-	return S_OK;
+	return hr;
 }
 
 HRESULT ScintillaWin::CreateSwapChain(HWND hwnd) noexcept {
@@ -1143,7 +1141,7 @@ HRESULT ScintillaWin::CreateSwapChain(HWND hwnd) noexcept {
 
 	// All successful so export swap chain for later presentation
 	pDXGISwapChain = std::move(pSwapChain);
-	return S_OK;
+	return hr;
 }
 #endif // _WIN32_WINNT >= _WIN32_WINNT_WIN7
 
@@ -2497,9 +2495,6 @@ sptr_t ScintillaWin::WndProc(Message iMessage, uptr_t wParam, sptr_t lParam) {
 
 		case WM_PRINTCLIENT: {
 			HDC hdc = AsPointer<HDC>(wParam);
-			if (!IsCompatibleDC(hdc)) {
-				return ::DefWindowProc(MainHWND(), msg, wParam, lParam);
-			}
 			FullPaintDC(hdc);
 		}
 		break;
@@ -2612,6 +2607,14 @@ sptr_t ScintillaWin::WndProc(Message iMessage, uptr_t wParam, sptr_t lParam) {
 #endif
 
 		case WM_ERASEBKGND:
+			if (technology != Technology::Default && !targets.RenderTarget()) {
+				// The first Direct2D paint (creating render target) may be slow,
+				// fill with default background to avoid white flashes on startup.
+				const RECT rcClient = GetClientRect(MainHWND());
+				HBRUSH hbr = ::CreateSolidBrush(vs.styles[StyleDefault].back.OpaqueRGB());
+				::FillRect(AsPointer<HDC>(wParam), &rcClient, hbr);
+				::DeleteObject(hbr);
+			}
 			return 1;   // Avoid any background erasure as whole window painted.
 
 		case WM_SETREDRAW:
@@ -4105,26 +4108,6 @@ void ScintillaWin::FullPaintDC(HDC hdc) {
 	paintingAllText = true;
 	PaintDC(hdc);
 	paintState = PaintState::notPainting;
-}
-
-namespace {
-
-inline bool CompareDevCap(HDC hdc, HDC hOtherDC, int nIndex) noexcept {
-	return ::GetDeviceCaps(hdc, nIndex) == ::GetDeviceCaps(hOtherDC, nIndex);
-}
-
-}
-
-bool ScintillaWin::IsCompatibleDC(HDC hOtherDC) const noexcept {
-	HDC hdc = ::GetDC(MainHWND());
-	const bool isCompatible =
-		CompareDevCap(hdc, hOtherDC, TECHNOLOGY) &&
-		CompareDevCap(hdc, hOtherDC, LOGPIXELSY) &&
-		CompareDevCap(hdc, hOtherDC, LOGPIXELSX) &&
-		CompareDevCap(hdc, hOtherDC, BITSPIXEL) &&
-		CompareDevCap(hdc, hOtherDC, PLANES);
-	::ReleaseDC(MainHWND(), hdc);
-	return isCompatible;
 }
 
 // https://docs.microsoft.com/en-us/windows/desktop/api/oleidl/nf-oleidl-idroptarget-dragenter

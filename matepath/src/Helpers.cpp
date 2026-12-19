@@ -448,7 +448,7 @@ bool Is32bitExe(LPCWSTR lpszExeName) noexcept {
 //  BitmapAlphaBlend()
 //  Perform alpha blending to color channel only
 //
-bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, BYTE alpha) noexcept {
+bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, UINT alpha) noexcept {
 	BITMAP bmp;
 	if (GetObject(hbmp, sizeof(BITMAP), &bmp)) {
 		if (bmp.bmBitsPixel == 32) {
@@ -458,14 +458,18 @@ bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, BYTE alpha) noexcept {
 			__m256i *prgba = static_cast<__m256i *>(bmp.bmBits);
 
 			const __m512i i16x32Alpha = _mm512_broadcastw_epi16(_mm_cvtsi32_si128(alpha));
-			const __m512i i16x32Back = _mm512_broadcastq_epi64(_mm_mullo_epi16(rgba_to_bgra_epi16_sse2_si32(crDest), mm_xor_alpha_epi16(_mm512_castsi512_si128(i16x32Alpha))));
-			const __m512i i16x32_0x8081 = _mm512_broadcast_i32x4(_mm_set1_epi16(-0x8000 | 0x81));
+			__m128i i16x8Back = _mm_mullo_epi16(rgba_to_bgra_epi16_sse4_si32(crDest), mm_xor_alpha_epi16(_mm512_castsi512_si128(i16x32Alpha)));
+			const __m512i i16x32_0x0101 = _mm512_broadcast_i32x4(_mm_set1_epi16(0x0101));
+			i16x8Back = _mm_add_epi16(i16x8Back, _mm_srli_epi16(_mm512_castsi512_si128(i16x32_0x0101), 1));
+			const __m512i i16x32Back = _mm512_broadcastq_epi64(i16x8Back);
+			const __mmask32 mask = 0x77777777;
 			for (ULONG x = 0; x < count; x++, prgba++) {
 				const __m512i origin = unpack_color_epi16_avx512_ptr256(prgba);
 				__m512i i16x32Fore = _mm512_mullo_epi16(origin, i16x32Alpha);
 				i16x32Fore = _mm512_add_epi16(i16x32Fore, i16x32Back);
-				i16x32Fore = mm512_div_epu16_by_255(i16x32Fore, i16x32_0x8081);
-				i16x32Fore = _mm512_mask_blend_epi16(0x77777777, origin, i16x32Fore);
+				i16x32Fore = _mm512_mulhi_epu16(i16x32Fore, i16x32_0x0101);
+				// i16x32Fore = _mm512_mask_blend_epi16(mask, origin, i16x32Fore);
+				i16x32Fore = _mm512_mask_mov_epi16(origin, mask, i16x32Fore);
 				i16x32Fore = pack_color_epi16_avx512_si512(i16x32Fore);
 				_mm256_storeu_si256(prgba, _mm512_castsi512_si256(i16x32Fore));
 			}
@@ -477,13 +481,15 @@ bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, BYTE alpha) noexcept {
 			__m128i *prgba = static_cast<__m128i *>(bmp.bmBits);
 
 			const __m256i i16x16Alpha = _mm256_broadcastw_epi16(_mm_cvtsi32_si128(alpha));
-			const __m256i i16x16Back = _mm256_broadcastq_epi64(_mm_mullo_epi16(rgba_to_bgra_epi16_sse4_si32(crDest), mm_xor_alpha_epi16(_mm256_castsi256_si128(i16x16Alpha))));
-			const __m256i i16x16_0x8081 = _mm256_broadcastsi128_si256(_mm_set1_epi16(-0x8000 | 0x81));
+			__m128i i16x8Back = _mm_mullo_epi16(rgba_to_bgra_epi16_sse4_si32(crDest), mm_xor_alpha_epi16(_mm256_castsi256_si128(i16x16Alpha)));
+			const __m256i i16x16_0x0101 = _mm256_broadcastsi128_si256(_mm_set1_epi16(0x0101));
+			i16x8Back = _mm_add_epi16(i16x8Back, _mm_srli_epi16(_mm256_castsi256_si128(i16x16_0x0101), 1));
+			const __m256i i16x16Back = _mm256_broadcastq_epi64(i16x8Back);
 			for (ULONG x = 0; x < count; x++, prgba++) {
 				const __m256i origin = unpack_color_epi16_avx2_ptr128(prgba);
 				__m256i i16x16Fore = _mm256_mullo_epi16(origin, i16x16Alpha);
 				i16x16Fore = _mm256_add_epi16(i16x16Fore, i16x16Back);
-				i16x16Fore = mm256_div_epu16_by_255(i16x16Fore, i16x16_0x8081);
+				i16x16Fore = _mm256_mulhi_epu16(i16x16Fore, i16x16_0x0101);
 				i16x16Fore = _mm256_blend_epi16(origin, i16x16Fore, 0x77);
 				i16x16Fore = pack_color_epi16_avx2_si256(i16x16Fore);
 				_mm_storeu_si128(prgba, _mm256_castsi256_si128(i16x16Fore));
@@ -494,12 +500,14 @@ bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, BYTE alpha) noexcept {
 			uint64_t *prgba = static_cast<uint64_t *>(bmp.bmBits);
 
 			const __m128i i16x8Alpha = _mm_broadcastw_epi16(_mm_cvtsi32_si128(alpha));
-			const __m128i i16x8Back = _mm_mullo_epi16(rgba_to_bgra_epi16x8_sse4_si32(crDest), mm_xor_alpha_epi16(i16x8Alpha));
+			__m128i i16x8Back = _mm_mullo_epi16(rgba_to_bgra_epi16x8_sse4_si32(crDest), mm_xor_alpha_epi16(i16x8Alpha));
+			const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
+			i16x8Back = _mm_add_epi16(i16x8Back, _mm_srli_epi16(i16x8_0x0101, 1));
 			for (ULONG x = 0; x < count; x++, prgba++) {
 				const __m128i origin = unpack_color_epi16_sse4_ptr64(prgba);
 				__m128i i16x8Fore = _mm_mullo_epi16(origin, i16x8Alpha);
 				i16x8Fore = _mm_add_epi16(i16x8Fore, i16x8Back);
-				i16x8Fore = mm_div_epu16_by_255(i16x8Fore);
+				i16x8Fore = _mm_mulhi_epu16(i16x8Fore, i16x8_0x0101);
 				i16x8Fore = _mm_blend_epi16(origin, i16x8Fore, 0x77);
 				i16x8Fore = pack_color_epi16_sse2_si128(i16x8Fore);
 				_mm_storel_epi64(reinterpret_cast<__m128i *>(prgba), i16x8Fore);
@@ -513,6 +521,8 @@ bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, BYTE alpha) noexcept {
 			const __m128i i16x8Alpha = _mm_shuffle_epi32(mm_setlo_alpha_epi16(alpha), 0x44);
 			__m128i i16x8Back = _mm_shuffle_epi32(rgba_to_bgra_epi16_sse2_si32(crDest), 0x44);
 			i16x8Back = _mm_mullo_epi16(i16x8Back, mm_xor_alpha_epi16(i16x8Alpha));
+			const __m128i i16x8_0x0101 = _mm_set1_epi16(0x0101);
+			i16x8Back = _mm_add_epi16(i16x8Back, _mm_srli_epi16(i16x8_0x0101, 1));
 			for (ULONG x = 0; x < count; x++, prgba++) {
 				__m128i origin = _mm_loadu_si128(prgba);
 				__m128i color42 = _mm_shuffle_epi32(origin, 0x31);
@@ -521,14 +531,14 @@ bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, BYTE alpha) noexcept {
 				i16x8Fore = _mm_unpacklo_epi64(i16x8Fore, unpacklo_color_epi16_sse2_si32(color42));
 				i16x8Fore = _mm_mullo_epi16(i16x8Fore, i16x8Alpha);
 				i16x8Fore = _mm_add_epi16(i16x8Fore, i16x8Back);
-				i16x8Fore = mm_div_epu16_by_255(i16x8Fore);
+				i16x8Fore = _mm_mulhi_epu16(i16x8Fore, i16x8_0x0101);
 				__m128i i32x4Fore = pack_color_epi16_sse2_si128(i16x8Fore);
 
 				i16x8Fore = unpackhi_color_epi16_sse2_si128(origin);
 				i16x8Fore = _mm_unpacklo_epi64(i16x8Fore, unpackhi_color_epi16_sse2_si128(color42));
 				i16x8Fore = _mm_mullo_epi16(i16x8Fore, i16x8Alpha);
 				i16x8Fore = _mm_add_epi16(i16x8Fore, i16x8Back);
-				i16x8Fore = mm_div_epu16_by_255(i16x8Fore);
+				i16x8Fore = _mm_mulhi_epu16(i16x8Fore, i16x8_0x0101);
 				color42 = pack_color_epi16_sse2_si128(i16x8Fore);
 
 				i32x4Fore = _mm_unpacklo_epi64(i32x4Fore, color42);
@@ -538,18 +548,33 @@ bool BitmapAlphaBlend(HBITMAP hbmp, COLORREF crDest, BYTE alpha) noexcept {
 				_mm_storeu_si128(prgba, i32x4Fore);
 			}
 
+#elif 1
+			#define BitmapAlphaBlend_Tag	"scalar"
+			const ULONG count = bmp.bmHeight * bmp.bmWidth;
+			uint32_t *prgba = static_cast<uint32_t *>(bmp.bmBits);
+
+			const UINT red = GetRValue(crDest) * (255 ^ alpha) + 0x80;
+			const UINT green = GetGValue(crDest) * (255 ^ alpha) + 0x80;
+			const UINT blue = GetBValue(crDest) * (255 ^ alpha) + 0x80;
+			for (ULONG x = 0; x < count; x++, prgba++) {
+				const UINT quad = prgba[0];
+				const UINT rgbRed = alpha_scale_div255(((quad >> 16) & 0xff), alpha, red);
+				const UINT rgbGreen = alpha_scale_div255(((quad >> 8) & 0xff), alpha, green);
+				const UINT rgbBlue = alpha_scale_div255((quad & 0xff), alpha, blue);
+				prgba[0] = (quad & 0xff000000U) | (rgbRed << 16) | (rgbGreen << 8) | rgbBlue;
+			}
 #else
 			#define BitmapAlphaBlend_Tag	"scalar"
 			const ULONG count = bmp.bmHeight * bmp.bmWidth;
 			RGBQUAD *prgba = static_cast<RGBQUAD *>(bmp.bmBits);
 
-			const WORD red = GetRValue(crDest) * (255 ^ alpha);
-			const WORD green = GetGValue(crDest) * (255 ^ alpha);
-			const WORD blue = GetBValue(crDest) * (255 ^ alpha);
-			for (ULONG x = 0; x < count; x++) {
-				prgba[x].rgbRed = ((prgba[x].rgbRed * alpha) + red) >> 8;
-				prgba[x].rgbGreen = ((prgba[x].rgbGreen * alpha) + green) >> 8;
-				prgba[x].rgbBlue = ((prgba[x].rgbBlue * alpha) + blue) >> 8;
+			const UINT red = GetRValue(crDest) * (255 ^ alpha) + 0x80;
+			const UINT green = GetGValue(crDest) * (255 ^ alpha) + 0x80;
+			const UINT blue = GetBValue(crDest) * (255 ^ alpha) + 0x80;
+			for (ULONG x = 0; x < count; x++, prgba++) {
+				prgba[0].rgbRed = static_cast<BYTE>(alpha_scale_div255(prgba[0].rgbRed, alpha, red));
+				prgba[0].rgbGreen = static_cast<BYTE>(alpha_scale_div255(prgba[0].rgbGreen, alpha, green));
+				prgba[0].rgbBlue = static_cast<BYTE>(alpha_scale_div255(prgba[0].rgbBlue, alpha, blue));
 			}
 #endif
 			#undef BitmapAlphaBlend_Tag
@@ -2102,6 +2127,9 @@ DLGTEMPLATE *LoadThemedDialogTemplate(LPCWSTR lpDialogTemplateID, HINSTANCE hIns
 
 INT_PTR ThemedDialogBoxParam(HINSTANCE hInstance, LPCWSTR lpTemplate, HWND hWndParent, DLGPROC lpDialogFunc, LPARAM dwInitParam) noexcept {
 	DLGTEMPLATE *pDlgTemplate = LoadThemedDialogTemplate(lpTemplate, hInstance);
+#if NP2_ENABLE_APP_LOCALIZATION_DLL
+	hInstance = g_exeInstance;
+#endif
 	const INT_PTR ret = DialogBoxIndirectParam(hInstance, pDlgTemplate, hWndParent, lpDialogFunc, dwInitParam);
 	NP2HeapFree(pDlgTemplate);
 	return ret;

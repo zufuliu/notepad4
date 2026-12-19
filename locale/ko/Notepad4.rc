@@ -26,6 +26,7 @@
 LANGUAGE LANG_KOREAN, SUBLANG_DEFAULT
 #pragma code_page(65001)
 
+#if !NP2_ENABLE_APP_LOCALIZATION_DLL
 /////////////////////////////////////////////////////////////////////////////
 //
 // RT_MANIFEST
@@ -50,7 +51,6 @@ IDI_RUN                 ICON                    "..\\..\\res\\Run_min.ico"
 IDI_STYLES              ICON                    "..\\..\\res\\Styles_min.ico"
 #endif
 
-#if !NP2_ENABLE_APP_LOCALIZATION_DLL
 /////////////////////////////////////////////////////////////////////////////
 //
 // Bitmap
@@ -500,8 +500,8 @@ BEGIN
 		MENUITEM "기본 코드 스타일 사용(&U)\tShift+F12",					IDM_VIEW_USEDEFAULT_CODESTYLE
 		POPUP "테마 스타일(&Y)"
 		BEGIN
-			MENUITEM "Follow &System",				IDM_VIEW_STYLE_THEME_SYSTEM
-			MENUITEM "Light(&L)",										IDM_VIEW_STYLE_THEME_LIGHT
+			MENUITEM "시스템 따름(&S)ystem",								IDM_VIEW_STYLE_THEME_SYSTEM
+			MENUITEM "밝은(&L)",										IDM_VIEW_STYLE_THEME_LIGHT
 			MENUITEM "어두운(&D)",										IDM_VIEW_STYLE_THEME_DARK
 		END
 		MENUITEM SEPARATOR
@@ -530,7 +530,7 @@ BEGIN
 			MENUITEM "웹 소스코드(&W)",									IDM_LEXER_WEB
 			MENUITEM "PHP 페이지(&P)",									IDM_LEXER_PHP
 			MENUITEM "JSP 페이지(&J)",									IDM_LEXER_JSP
-			MENUITEM "JSP &XML",					IDM_LEXER_JSPX
+			MENUITEM "JSP XML(&X)",										IDM_LEXER_JSPX
 			MENUITEM "ASP.NET (C#)(&C)",								IDM_LEXER_ASPX_CS
 			MENUITEM "ASP.NET (VB.NET)(&V)",							IDM_LEXER_ASPX_VB
 			MENUITEM "ASP (VB스크립트)(&B)",								IDM_LEXER_ASP_VBS
@@ -545,7 +545,7 @@ BEGIN
 		END
 		POPUP "수학(&M)"
 		BEGIN
-			MENUITEM "M&athematica",										IDM_LEXER_MATHEMATICA
+			MENUITEM "M&athematica",									IDM_LEXER_MATHEMATICA
 			MENUITEM "&MATLAB",											IDM_LEXER_MATLAB
 			MENUITEM "&Octave",											IDM_LEXER_OCTAVE
 			MENUITEM "&Scilab",											IDM_LEXER_SCILAB
@@ -2136,6 +2136,7 @@ END
 
 
 
+#if !NP2_ENABLE_APP_LOCALIZATION_DLL
 #ifndef APSTUDIO_INVOKED
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -2144,6 +2145,7 @@ END
 #include "../../src/Notepad4.ver"
 /////////////////////////////////////////////////////////////////////////////
 #endif    // not APSTUDIO_INVOKED
+#endif // NP2_ENABLE_APP_LOCALIZATION_DLL
 
 
 

@@ -15,16 +15,24 @@
 
 // cl /EHsc /std:c++20 /DNDEBUG /O2 /FAcs /GS- /GR- /Gv /W4 /arch:AVX2 GraphicTest2.cpp
 // clang-cl /EHsc /std:c++20 /DNDEBUG /O2 /FA /GS- /GR- /Gv /W4 -march=x86-64-v3 -fsanitize=address GraphicTest2.cpp
+// clang-cl --target=aarch64-pc-windows-msvc /c /EHsc /std:c++20 /DNDEBUG /O2 /FAcs /GS- /GR- /W4 GraphicTest2.cpp
 // g++ -S -std=gnu++20 -DNDEBUG -O3 -fno-rtti -Wall -Wextra -march=x86-64-v3 GraphicTest2.cpp
 
 namespace {
 constexpr size_t bytesPerPixel = 4;
 constexpr unsigned char AlphaMultiplied(unsigned char value, unsigned char alpha) noexcept {
-	return (value * alpha) / 255;
+	return (value * alpha + 127) / 255;
 }
 inline uint32_t RGBQuadToUInt32(RGBQUAD quad) noexcept {
 	return *reinterpret_cast<const uint32_t *>(&quad);
 }
+
+struct TestParam {
+	const uint32_t *input;
+	size_t count;
+	uint32_t crDest;
+	uint32_t alpha;
+};
 
 #if NP2_USE_SSE2
 void mm128_dump_epi16(const char *msg, __m128i i16x8) noexcept {
@@ -58,36 +66,56 @@ void mm512_dump_epi16(const char *msg, __m512i i16x32) noexcept {
 #endif
 }
 
-void ProcessScalar(uint32_t *output, const uint32_t *input, size_t count, uint32_t crDest, uint8_t alpha) noexcept {
+__declspec(noinline)
+#if defined(__clang__)
+__attribute__((used))
+#endif
+void ProcessScalar(uint32_t *output, const TestParam &param) noexcept {
+#if defined(__clang__)
+	#pragma clang loop unroll(disable)
+	#pragma clang loop vectorize(disable)
+#endif
 }
 
-#if 0//NP2_USE_SSE2
-void ProcessSSE2(uint32_t *output, const uint32_t *input, size_t count, uint32_t crDest, uint8_t alpha) noexcept {
+__declspec(noinline)
+#if defined(__clang__)
+__attribute__((used))
+#endif
+void ProcessTest(uint32_t *output, const TestParam &param) noexcept {
+#if defined(__clang__)
+	#pragma clang loop unroll(disable)
+	#pragma clang loop vectorize(disable)
+#endif
+}
+
+#if NP2_USE_SSE2
+void ProcessSSE2(uint32_t *output, const TestParam &param) noexcept {
 }
 #endif
 
 #if NP2_USE_AVX2
-void ProcessAVX2(uint32_t *output, const uint32_t *input, size_t count, uint32_t crDest, uint8_t alpha) noexcept {
+void ProcessAVX2(uint32_t *output, const TestParam &param) noexcept {
 }
 #endif
 
 #if NP2_USE_AVX512
-void ProcessAVX512(uint32_t *output, const uint32_t *input, size_t count, uint32_t crDest, uint8_t alpha) noexcept {
+void ProcessAVX512(uint32_t *output, const TestParam &param) noexcept {
 }
 #endif
 
-bool TestProcess(const std::vector<uint32_t> &input, uint32_t crDest, uint8_t alpha) noexcept {
+bool TestProcess(const std::vector<uint32_t> &input, uint32_t crDest, uint32_t alpha) noexcept {
 	const size_t count = input.size();
 	std::vector<uint32_t> scalar(count);
 	std::vector<uint32_t> output(count);
-	ProcessScalar(scalar.data(), input.data(), count, crDest, alpha);
-	// ProcessAVX2(scalar.data(), input.data(), count, crDest, alpha);
+	const TestParam param {input.data(), count, crDest, alpha};
+	ProcessScalar(scalar.data(), param);
+	ProcessTest(output.data(), param);
 #if NP2_USE_AVX512
-	ProcessAVX512(output.data(), input.data(), count, crDest, alpha);
+	ProcessAVX512(output.data(), param);
 #elif NP2_USE_AVX2
-	ProcessAVX2(output.data(), input.data(), count, crDest, alpha);
+	ProcessAVX2(output.data(), param);
 #elif NP2_USE_SSE2
-	ProcessSSE2(output.data(), input.data(), count, crDest, alpha);
+	ProcessSSE2(output.data(), param);
 #endif
 
 	// printf("input : %08X %08X %08X %08X  %08X %08X %08X %08X\n", input[0], input[1], input[2], input[3], input[4], input[5], input[6], input[7]);
@@ -135,7 +163,7 @@ int __cdecl main(int argc, char *argv[]) {
 		input[7] = 0xU;
 #endif
 		const uint32_t crDest = random.Next();
-		const uint8_t alpha = (random.Next() & 0xff) | 1;
+		const uint32_t alpha = (random.Next() & 0xff) | 1;
 		if (!TestProcess(input, crDest, alpha)) {
 			argc = j + 1;
 			break;

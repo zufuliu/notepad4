@@ -311,6 +311,7 @@ public:
 		return co >= 0xff000000U;
 	}
 
+#if 0
 	[[nodiscard]] constexpr ColourRGBA MixedWith(ColourRGBA other) const noexcept {
 		const unsigned int red = (GetRed() + other.GetRed()) / 2;
 		const unsigned int green = (GetGreen() + other.GetGreen()) / 2;
@@ -319,7 +320,6 @@ public:
 		return ColourRGBA(red, green, blue, alpha);
 	}
 
-#if 0
 	static constexpr unsigned int Mixed(unsigned char a, unsigned char b, double proportion) noexcept {
 		return static_cast<unsigned int>(a + (proportion * (b - a)));
 	}
@@ -331,7 +331,6 @@ public:
 			Mixed(GetBlue(), other.GetBlue(), proportion),
 			Mixed(GetAlpha(), other.GetAlpha(), proportion));
 	}
-#endif
 	static constexpr ColourRGBA MixAlpha(ColourRGBA colour, ColourRGBA other) noexcept {
 		unsigned int alpha = other.GetAlpha();
 		const unsigned int red = (other.GetRed()*alpha + colour.GetRed()*(255 ^ alpha)) >> 8;
@@ -348,6 +347,7 @@ public:
 		const unsigned int blue = (fore.GetBlue()*alpha + back.GetBlue()*(255 ^ alpha)) >> 8;
 		return ColourRGBA(red, green, blue);
 	}
+#endif
 };
 
 constexpr ColourRGBA white(maximumByte, maximumByte, maximumByte);

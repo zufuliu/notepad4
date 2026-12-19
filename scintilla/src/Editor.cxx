@@ -6193,7 +6193,6 @@ void Editor::StyleSetMessage(Message iMessage, uptr_t wParam, sptr_t lParam) {
 		break;
 	}
 	case Message::StyleSetHotSpot:
-		vs.styles[wParam].hotspot = lParam != 0;
 		if (wParam == static_cast<uptr_t>(StylesCommon::Link)) {
 			const bool enabled = pdoc->EnableUrlHighlight();
 			constexpr int index = static_cast<int>(IndicatorNumbers::Link);
@@ -6205,7 +6204,9 @@ void Editor::StyleSetMessage(Message iMessage, uptr_t wParam, sptr_t lParam) {
 			indicator.sacHover.style = style;
 			indicator.sacHover.fore = fore;
 			indicator.hoverUnderline = enabled;
+			lParam = enabled;
 		}
+		vs.styles[wParam].hotspot = lParam != 0;
 		break;
 	default:
 		break;
