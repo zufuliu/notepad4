@@ -249,7 +249,9 @@ constexpr uint64_t bit_zero_high_u64(uint64_t x, uint32_t index) noexcept {
 }
 #endif
 
-#if NP2_TARGET_ARM
+// MinGW's long-pointer intrinsics alias uint32_t objects incorrectly under GCC.
+// Keep the accesses in their original type when strict aliasing is enabled.
+#if NP2_TARGET_ARM || defined(__GNUC__)
 inline bool bittest(const uint32_t *addr, uint32_t index) noexcept {
 	return (*addr >> index) & true;
 }
