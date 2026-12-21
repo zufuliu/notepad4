@@ -1621,7 +1621,7 @@ __attribute__((__always_inline__)) static inline
 #else
 static __forceinline
 #endif
-bool z_validate_vec_avx2(__m256i bytes, __m256i shifted_bytes, uint32_t *last_cont) noexcept {
+bool z_validate_vec_avx2(__m256i bytes, __m256i shifted_bytes) noexcept {
 	// Error lookup tables for the first, second, and third nibbles
 	// Simple macro to make a vector lookup table for use with vpshufb. Since
 	// AVX2 is two 16-byte halves, we duplicate the input values.
@@ -1646,54 +1646,8 @@ bool z_validate_vec_avx2(__m256i bytes, __m256i shifted_bytes, uint32_t *last_co
 	);
 #undef V_TABLE_16
 
-	// Quick skip for ascii-only input. If there are no bytes with the high bit
-	// set, we don't need to do any more work. We return either valid or
-	// invalid based on whether we expected any continuation bytes here.
-	const uint32_t high = _mm256_movemask_epi8(bytes);
-	if (!high) {
-		return *last_cont == 0;
-	}
-
-	// Which bytes are required to be continuation bytes
-	uint64_t req = *last_cont;
-
-	// Compute the continuation byte mask by finding bytes that start with
-	// 11x, 111x, and 1111. For each of these prefixes, we get a bitmask
-	// and shift it forward by 1, 2, or 3. This loop should be unrolled by
-	// the compiler, and the (n == 1) branch inside eliminated.
-	uint32_t set = high;
-	// set &= _mm256_movemask_epi8(_mm256_slli_epi16(bytes, 1));
-	set &= _mm256_movemask_epi8(_mm256_add_epi16(bytes, bytes));
-	// A bitmask of the actual continuation bytes in the input
-	// Mark continuation bytes: those that have the high bit set but
-	// not the next one
-	const uint32_t cont = high ^ set;
-
-	// We add the shifted mask here instead of ORing it, which would
-	// be the more natural operation, so that this line can be done
-	// with one lea. While adding could give a different result due
-	// to carries, this will only happen for invalid UTF-8 sequences,
-	// and in a way that won't cause it to pass validation. Reasoning:
-	// Any bits for required continuation bytes come after the bits
-	// for their leader bytes, and are all contiguous. For a carry to
-	// happen, two of these bit sequences would have to overlap. If
-	// this is the case, there is a leader byte before the second set
-	// of required continuation bytes (and thus before the bit that
-	// will be cleared by a carry). This leader byte will not be
-	// in the continuation mask, despite being required. QEDish.
-	req += static_cast<uint64_t>(set) << 1;
-	set &= _mm256_movemask_epi8(_mm256_slli_epi16(bytes, 2));
-	req += static_cast<uint64_t>(set) << 2;
-	set &= _mm256_movemask_epi8(_mm256_slli_epi16(bytes, 3));
-	req += static_cast<uint64_t>(set) << 3;
-
-	// Check that continuation bytes match. We must cast req from uint64_t
-	// (which holds the carry mask in the upper half) to uint32_t, which
-	// zeroes out the upper bits
-	if (cont != static_cast<uint32_t>(req)) {
-		return false;
-	}
-
+	// shifted_bytes = _mm256_alignr_epi8(bytes, _mm256_permute2x128_si256(bytes, shifted_bytes, 0x03), 15);
+	shifted_bytes = _mm256_alignr_epi8(bytes, _mm256_permute2x128_si256(shifted_bytes, bytes, 0x21), 15);
 	// Look up error masks for three consecutive nibbles.
 	const __m256i nibbles = _mm256_set1_epi8(0x0F);
 	const __m256i e_1 = _mm256_shuffle_epi8(error_1, _mm256_and_si256(_mm256_srli_epi16(shifted_bytes, 4), nibbles));
@@ -1701,73 +1655,121 @@ bool z_validate_vec_avx2(__m256i bytes, __m256i shifted_bytes, uint32_t *last_co
 	const __m256i e_3 = _mm256_shuffle_epi8(error_3, _mm256_and_si256(_mm256_srli_epi16(bytes, 4), nibbles));
 
 	// Check if any bits are set in all three error masks
-	if (!_mm256_testz_si256(_mm256_and_si256(e_1, e_2), e_3)) {
-		return false;
-	}
-
-	// Save continuation bits and input bytes for the next round
-	*last_cont = req >> sizeof(__m256i);
-	return true;
+	return _mm256_testz_si256(_mm256_and_si256(e_1, e_2), e_3);
 }
 
 bool IsUTF8(const char *data, DWORD length) noexcept {
 	// Keep continuation bits from the previous iteration that carry over to
 	// each input chunk vector
-	uint32_t last_cont = 0;
+	uint64_t last_cont = 0;
 
-	uint32_t offset = 0;
 	// Deal with the input up until the last section of bytes
-	if (length >= sizeof(__m256i)) {
-		// We need a vector of the input byte stream shifted forward one byte.
-		// Since we don't want to read the memory before the data pointer
-		// (which might not even be mapped), for the first chunk of input just
-		// use vector instructions.
-		__m256i shifted_bytes = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(data));
-		//__m256i shl_16 = _mm256_permute2x128_si256(shifted_bytes, _mm256_setzero_si256(), 0x03);
-		__m256i shl_16 = _mm256_permute2x128_si256(shifted_bytes, shifted_bytes, 10);
-		shifted_bytes = _mm256_alignr_epi8(shifted_bytes, shl_16, 15);
+	const char * const end = data + length;
+	// We need a vector of the input byte stream shifted forward one byte.
+	// Since we don't want to read the memory before the data pointer
+	// (which might not even be mapped), for the first chunk of input just
+	// use vector instructions.
+	__m256i shifted_bytes = _mm256_setzero_si256();
 
-		// Loop over input in sizeof(__m256i)-byte chunks, as long as we can safely read
-		// that far into memory
-		for (; offset + sizeof(__m256i) < length; offset += sizeof(__m256i)) {
-			const __m256i bytes = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(data + offset));
-			if (!z_validate_vec_avx2(bytes, shifted_bytes, &last_cont)) {
+	// Loop over input in sizeof(__m256i)-byte chunks, as long as we can safely read
+	// that far into memory
+	for (; data + sizeof(__m256i) <= end; data += sizeof(__m256i)) {
+		const __m256i bytes = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(data));
+
+		// Quick skip for ascii-only input. If there are no bytes with the high bit
+		// set, we don't need to do any more work. We return either valid or
+		// invalid based on whether we expected any continuation bytes here.
+		const uint32_t high = _mm256_movemask_epi8(bytes);
+		if (!high) {
+			if (last_cont != 0) {
 				return false;
 			}
-			shifted_bytes = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(data + offset + sizeof(__m256i) - 1));
+			shifted_bytes = bytes;
+			continue;
 		}
+
+		// Compute the continuation byte mask by finding bytes that start with
+		// 11x, 111x, and 1111. For each of these prefixes, we get a bitmask
+		// and shift it forward by 1, 2, or 3. This loop should be unrolled by
+		// the compiler, and the (n == 1) branch inside eliminated.
+		uint32_t set = high;
+		// set &= _mm256_movemask_epi8(_mm256_slli_epi16(bytes, 1));
+		set &= _mm256_movemask_epi8(_mm256_add_epi16(bytes, bytes));
+		// A bitmask of the actual continuation bytes in the input
+		// Mark continuation bytes: those that have the high bit set but
+		// not the next one
+		const uint32_t cont = high ^ set;
+
+		// We add the shifted mask here instead of ORing it, which would
+		// be the more natural operation, so that this line can be done
+		// with one lea. While adding could give a different result due
+		// to carries, this will only happen for invalid UTF-8 sequences,
+		// and in a way that won't cause it to pass validation. Reasoning:
+		// Any bits for required continuation bytes come after the bits
+		// for their leader bytes, and are all contiguous. For a carry to
+		// happen, two of these bit sequences would have to overlap. If
+		// this is the case, there is a leader byte before the second set
+		// of required continuation bytes (and thus before the bit that
+		// will be cleared by a carry). This leader byte will not be
+		// in the continuation mask, despite being required. QEDish.
+
+		last_cont += static_cast<uint64_t>(set) << 1;
+		set &= _mm256_movemask_epi8(_mm256_slli_epi16(bytes, 2));
+		last_cont += static_cast<uint64_t>(set) << 2;
+		set &= _mm256_movemask_epi8(_mm256_slli_epi16(bytes, 3));
+		last_cont += static_cast<uint64_t>(set) << 3;
+
+		// Check that continuation bytes match. We must cast last_cont from uint64_t
+		// (which holds the carry mask in the upper half) to uint32_t, which
+		// zeroes out the upper bits
+		if (cont != static_cast<uint32_t>(last_cont)) {
+			return false;
+		}
+		if (!z_validate_vec_avx2(bytes, shifted_bytes)) {
+			return false;
+		}
+
+		// Save continuation bits and input bytes for the next round
+		last_cont >>= sizeof(__m256i);
+		shifted_bytes = bytes;
 	}
 
 	// Deal with any bytes remaining. Rather than making a separate scalar path,
 	// just fill in a buffer, reading bytes only up to length, and load from that.
-	if (offset < length) {
+	if (data < end) {
 #if NP2_USE_AVX512
-		uint32_t mask = bit_zero_high_u32(UINT32_MAX, length - offset);
-		const char * const ptr = data + offset;
-		const __m256i bytes = _mm256_maskz_loadu_epi8(mask, ptr);
-		mask = (mask << 1) | (offset != 0);
-		const __m256i shifted_bytes = _mm256_maskz_loadu_epi8(mask, ptr - 1);
-
-#else // NP2_USE_AVX2
-		uint8_t buffer[sizeof(__m256i) + 1];
-		_mm256_storeu_si256(reinterpret_cast<__m256i *>(buffer), _mm256_setzero_si256());
-		buffer[sizeof(__m256i)] = 0;
-#if 0
-		if (offset != 0) {
-			buffer[0] = data[offset - 1];
-		}
-		__movsb(buffer + 1, reinterpret_cast<const uint8_t *>(data + offset), length - offset);
+		const uint32_t mask = bit_zero_high_u32(UINT32_MAX, static_cast<uint32_t>(end - data));
+		const __m256i bytes = _mm256_maskz_loadu_epi8(mask, data);
 #else
-		uint8_t *ptr = buffer + (offset == 0);
-		offset -= (offset != 0);
-		__movsb(ptr, reinterpret_cast<const uint8_t *>(data + offset), length - offset);
+		uint8_t buffer[sizeof(__m256i)];
+		_mm256_storeu_si256(reinterpret_cast<__m256i *>(buffer), _mm256_setzero_si256());
+		__movsb(buffer, reinterpret_cast<const uint8_t *>(data), end - data);
+		const __m256i bytes = _mm256_loadu_si256(reinterpret_cast<__m256i *>(buffer));
 #endif
-		const __m256i shifted_bytes = _mm256_loadu_si256(reinterpret_cast<__m256i *>(buffer));
-		const __m256i bytes = _mm256_loadu_si256(reinterpret_cast<__m256i *>(buffer + 1));
-#endif // NP2_USE_AVX2
-		if (!z_validate_vec_avx2(bytes, shifted_bytes, &last_cont)) {
+
+		const uint32_t high = _mm256_movemask_epi8(bytes);
+		if (!high) {
+			return last_cont == 0;
+		}
+
+		uint32_t set = high;
+		// set &= _mm256_movemask_epi8(_mm256_slli_epi16(bytes, 1));
+		set &= _mm256_movemask_epi8(_mm256_add_epi16(bytes, bytes));
+		const uint32_t cont = high ^ set;
+
+		last_cont += static_cast<uint64_t>(set) << 1;
+		set &= _mm256_movemask_epi8(_mm256_slli_epi16(bytes, 2));
+		last_cont += static_cast<uint64_t>(set) << 2;
+		set &= _mm256_movemask_epi8(_mm256_slli_epi16(bytes, 3));
+		last_cont += static_cast<uint64_t>(set) << 3;
+
+		if (cont != static_cast<uint32_t>(last_cont)) {
 			return false;
 		}
+		if (!z_validate_vec_avx2(bytes, shifted_bytes)) {
+			return false;
+		}
+		last_cont >>= sizeof(__m256i);
 	}
 
 	// The input is valid if we don't have any more expected continuation bytes
@@ -1785,7 +1787,7 @@ __attribute__((__target__("ssse3"), __always_inline__)) static inline
 #else
 static __forceinline
 #endif
-bool z_validate_vec_sse4(__m128i bytes, __m128i shifted_bytes, uint32_t *last_cont) noexcept {
+bool z_validate_vec_sse4(__m128i bytes, __m128i shifted_bytes) noexcept {
 	// Error lookup tables for the first, second, and third nibbles
 	const __m128i error_1 = _mm_setr_epi8(
 		0x00, 0x00, 0x00, 0x00,
@@ -1806,53 +1808,7 @@ bool z_validate_vec_sse4(__m128i bytes, __m128i shifted_bytes, uint32_t *last_co
 		0x31, 0x31, 0x31, 0x31
 	);
 
-	// Quick skip for ascii-only input. If there are no bytes with the high bit
-	// set, we don't need to do any more work. We return either valid or
-	// invalid based on whether we expected any continuation bytes here.
-	const uint32_t high = _mm_movemask_epi8(bytes);
-	if (!high) {
-		return *last_cont == 0;
-	}
-
-	// Which bytes are required to be continuation bytes
-	uint32_t req = *last_cont;
-
-	// Compute the continuation byte mask by finding bytes that start with
-	// 11x, 111x, and 1111. For each of these prefixes, we get a bitmask
-	// and shift it forward by 1, 2, or 3. This loop should be unrolled by
-	// the compiler, and the (n == 1) branch inside eliminated.
-	uint32_t set = high;
-	// set &= _mm_movemask_epi8(_mm_slli_epi16(bytes, 1));
-	set &= _mm_movemask_epi8(_mm_add_epi16(bytes, bytes));
-	// A bitmask of the actual continuation bytes in the input
-	// Mark continuation bytes: those that have the high bit set but
-	// not the next one
-	const uint32_t cont = high ^ set;
-	// We add the shifted mask here instead of ORing it, which would
-	// be the more natural operation, so that this line can be done
-	// with one lea. While adding could give a different result due
-	// to carries, this will only happen for invalid UTF-8 sequences,
-	// and in a way that won't cause it to pass validation. Reasoning:
-	// Any bits for required continuation bytes come after the bits
-	// for their leader bytes, and are all contiguous. For a carry to
-	// happen, two of these bit sequences would have to overlap. If
-	// this is the case, there is a leader byte before the second set
-	// of required continuation bytes (and thus before the bit that
-	// will be cleared by a carry). This leader byte will not be
-	// in the continuation mask, despite being required. QEDish.
-	req += set << 1;
-	set &= _mm_movemask_epi8(_mm_slli_epi16(bytes, 2));
-	req += set << 2;
-	set &= _mm_movemask_epi8(_mm_slli_epi16(bytes, 3));
-	req += set << 3;
-
-	// Check that continuation bytes match. We must cast req from uint32_t
-	// (which holds the carry mask in the upper half) to uint16_t, which
-	// zeroes out the upper bits
-	if (cont != static_cast<uint16_t>(req)) {
-		return false;
-	}
-
+	shifted_bytes = _mm_alignr_epi8(bytes, shifted_bytes, 15);
 	// Look up error masks for three consecutive nibbles.
 	const __m128i nibbles = _mm_set1_epi8(0x0F);
 	const __m128i e_1 = _mm_shuffle_epi8(error_1, _mm_and_si128(_mm_srli_epi16(shifted_bytes, 4), nibbles));
@@ -1861,73 +1817,122 @@ bool z_validate_vec_sse4(__m128i bytes, __m128i shifted_bytes, uint32_t *last_co
 
 	// Check if any bits are set in all three error masks
 #if defined(__SSE4_1__)
-	if (!_mm_testz_si128(_mm_and_si128(e_1, e_2), e_3)) {
-		return false;
-	}
+	return _mm_testz_si128(_mm_and_si128(e_1, e_2), e_3);
 #else
 	e_3 = _mm_and_si128(_mm_and_si128(e_1, e_2), e_3);
 	const int mask = _mm_movemask_epi8(_mm_cmpeq_epi8(e_3, _mm_setzero_si128()));
-	if (mask != 0xFFFF) {
-		return false;
-	}
+	return mask == 0xFFFF;
 #endif
-
-	// Save continuation bits and input bytes for the next round
-	*last_cont = req >> sizeof(__m128i);
-	return true;
 }
 
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((__target__("ssse3")))
 #endif
-static inline bool z_validate_utf8_sse4(const char *data, DWORD length) noexcept {
+static bool z_validate_utf8_sse4(const char *data, DWORD length) noexcept {
 	// Keep continuation bits from the previous iteration that carry over to
 	// each input chunk vector
 	uint32_t last_cont = 0;
 
-	uint32_t offset = 0;
 	// Deal with the input up until the last section of bytes
-	if (length >= sizeof(__m128i)) {
-		// We need a vector of the input byte stream shifted forward one byte.
-		// Since we don't want to read the memory before the data pointer
-		// (which might not even be mapped), for the first chunk of input just
-		// use vector instructions.
-		__m128i shifted_bytes = _mm_loadu_si128(reinterpret_cast<const __m128i *>(data));
-		//shifted_bytes = _mm_alignr_epi8(shifted_bytes, _mm_setzero_si128(), 15);
-		shifted_bytes = _mm_slli_si128(shifted_bytes, 1);
+	const char * const end = data + length;
+	// We need a vector of the input byte stream shifted forward one byte.
+	// Since we don't want to read the memory before the data pointer
+	// (which might not even be mapped), for the first chunk of input just
+	// use vector instructions.
+	__m128i shifted_bytes = _mm_setzero_si128();
 
-		// Loop over input in sizeof(__m128i)-byte chunks, as long as we can safely read
-		// that far into memory
-		for (; offset + sizeof(__m128i) < length; offset += sizeof(__m128i)) {
-			const __m128i bytes = _mm_loadu_si128(reinterpret_cast<const __m128i *>(data + offset));
-			if (!z_validate_vec_sse4(bytes, shifted_bytes, &last_cont)) {
+	// Loop over input in sizeof(__m128i)-byte chunks, as long as we can safely read
+	// that far into memory
+	for (; data + sizeof(__m128i) <= end; data += sizeof(__m128i)) {
+		const __m128i bytes = _mm_loadu_si128(reinterpret_cast<const __m128i *>(data));
+		// Quick skip for ascii-only input. If there are no bytes with the high bit
+		// set, we don't need to do any more work. We return either valid or
+		// invalid based on whether we expected any continuation bytes here.
+		const uint32_t high = _mm_movemask_epi8(bytes);
+		if (!high) {
+			if (last_cont != 0) {
 				return false;
 			}
-			shifted_bytes = _mm_loadu_si128(reinterpret_cast<const __m128i *>(data + offset + sizeof(__m128i) - 1));
+			shifted_bytes = bytes;
+			continue;
 		}
+
+		// Compute the continuation byte mask by finding bytes that start with
+		// 11x, 111x, and 1111. For each of these prefixes, we get a bitmask
+		// and shift it forward by 1, 2, or 3. This loop should be unrolled by
+		// the compiler, and the (n == 1) branch inside eliminated.
+		uint32_t set = high;
+		// set &= _mm_movemask_epi8(_mm_slli_epi16(bytes, 1));
+		set &= _mm_movemask_epi8(_mm_add_epi16(bytes, bytes));
+		// A bitmask of the actual continuation bytes in the input
+		// Mark continuation bytes: those that have the high bit set but
+		// not the next one
+		const uint32_t cont = high ^ set;
+
+		// We add the shifted mask here instead of ORing it, which would
+		// be the more natural operation, so that this line can be done
+		// with one lea. While adding could give a different result due
+		// to carries, this will only happen for invalid UTF-8 sequences,
+		// and in a way that won't cause it to pass validation. Reasoning:
+		// Any bits for required continuation bytes come after the bits
+		// for their leader bytes, and are all contiguous. For a carry to
+		// happen, two of these bit sequences would have to overlap. If
+		// this is the case, there is a leader byte before the second set
+		// of required continuation bytes (and thus before the bit that
+		// will be cleared by a carry). This leader byte will not be
+		// in the continuation mask, despite being required. QEDish.
+		last_cont += set << 1;
+		set &= _mm_movemask_epi8(_mm_slli_epi16(bytes, 2));
+		last_cont += set << 2;
+		set &= _mm_movemask_epi8(_mm_slli_epi16(bytes, 3));
+		last_cont += set << 3;
+
+		// Check that continuation bytes match. We must cast last_cont from uint32_t
+		// (which holds the carry mask in the upper half) to uint16_t, which
+		// zeroes out the upper bits
+		if (cont != static_cast<uint16_t>(last_cont)) {
+			return false;
+		}
+		if (!z_validate_vec_sse4(bytes, shifted_bytes)) {
+			return false;
+		}
+
+		// Save continuation bits and input bytes for the next round
+		last_cont >>= sizeof(__m128i);
+		shifted_bytes = bytes;
 	}
 
 	// Deal with any bytes remaining. Rather than making a separate scalar path,
 	// just fill in a buffer, reading bytes only up to length, and load from that.
-	if (offset < length) {
-		uint8_t buffer[sizeof(__m128i) + 1];
+	if (data < end) {
+		uint8_t buffer[sizeof(__m128i)];
 		_mm_storeu_ps(reinterpret_cast<float *>(buffer), _mm_setzero_ps());
-		buffer[sizeof(__m128i)] = 0;
-#if 0
-		if (offset != 0) {
-			buffer[0] = data[offset - 1];
+		__movsb(buffer, reinterpret_cast<const uint8_t *>(data), end - data);
+		const __m128i bytes = _mm_loadu_si128(reinterpret_cast<__m128i *>(buffer));
+		const uint32_t high = _mm_movemask_epi8(bytes);
+		if (!high) {
+			return last_cont == 0;
 		}
-		__movsb(buffer + 1, reinterpret_cast<const uint8_t *>(data + offset), length - offset);
-#else
-		uint8_t *ptr = buffer + (offset == 0);
-		offset -= (offset != 0);
-		__movsb(ptr, reinterpret_cast<const uint8_t *>(data + offset), length - offset);
-#endif
-		const __m128i shifted_bytes = _mm_loadu_si128(reinterpret_cast<__m128i *>(buffer));
-		const __m128i bytes = _mm_loadu_si128(reinterpret_cast<__m128i *>(buffer + 1));
-		if (!z_validate_vec_sse4(bytes, shifted_bytes, &last_cont)) {
+
+		uint32_t set = high;
+		// set &= _mm_movemask_epi8(_mm_slli_epi16(bytes, 1));
+		set &= _mm_movemask_epi8(_mm_add_epi16(bytes, bytes));
+		const uint32_t cont = high ^ set;
+
+		last_cont += set << 1;
+		set &= _mm_movemask_epi8(_mm_slli_epi16(bytes, 2));
+		last_cont += set << 2;
+		set &= _mm_movemask_epi8(_mm_slli_epi16(bytes, 3));
+		last_cont += set << 3;
+
+		if (cont != static_cast<uint16_t>(last_cont)) {
 			return false;
 		}
+		if (!z_validate_vec_sse4(bytes, shifted_bytes)) {
+			return false;
+		}
+
+		last_cont >>= sizeof(__m128i);
 	}
 
 	// The input is valid if we don't have any more expected continuation bytes
@@ -2415,9 +2420,13 @@ int EditDetermineEncoding(LPCWSTR pszFile, char *lpData, DWORD cbData, int *enco
 
 	// load large file without encoding conversion, i.e. loaded as UTF-8 or ANSI only.
 	if (cbData >= MAX_NON_UTF8_SIZE) {
+		// StopWatch watch;
+		// watch.Start();
 		if (iSrcEncoding != CPI_DEFAULT && (utf8Sig || IsUTF8(lpData, cbData))) {
 			iEncoding = CPI_UTF8 + utf8Sig;
 		}
+		// watch.Stop();
+		// watch.ShowLog("UTF8 time");
 		return iEncoding;
 	}
 
@@ -2481,11 +2490,11 @@ int EditDetermineEncoding(LPCWSTR pszFile, char *lpData, DWORD cbData, int *enco
 	// watch.Start();
 	if (IsUTF8(multiData, multiLen)) {
 		// watch.Stop();
-		// watch.ShowLog("UTF8 time");
+		// watch.ShowLog("UTF8 OK time");
 		return CPI_UTF8;
 	}
 	// watch.Stop();
-	// watch.ShowLog("UTF8 time");
+	// watch.ShowLog("UTF8 FAIL time");
 
 	// brute force test other encoding
 	const int encodings[4] = {
