@@ -229,7 +229,7 @@ FontWin::FontWin(const FontParameters &fp) {
 		if (hr == E_INVALIDARG) {
 			// Possibly a bad locale name like "/" so try "en-us".
 			hr = pIDWriteFactory->CreateTextFormat(familyName, nullptr,
-					weight, style, stretch, fHeight, L"en-us", pTextFormat.ReleaseAndGetAddressOf());
+					weight, style, stretch, fHeight, L"en-us", pTextFormat.GetAddressOf());
 		}
 		if (SUCCEEDED(hr)) {
 			pTextFormat->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
@@ -1789,7 +1789,7 @@ void ReleaseD2D() noexcept {
 }
 
 HRESULT CreateDCRenderTarget(const D2D1_RENDER_TARGET_PROPERTIES *renderTargetProperties, DCRenderTarget &dcRT) noexcept {
-	return pD2DFactory->CreateDCRenderTarget(renderTargetProperties, dcRT.ReleaseAndGetAddressOf());
+	return pD2DFactory->CreateDCRenderTarget(renderTargetProperties, dcRT.GetAddressOf());
 }
 
 BrushSolid BrushSolidCreate(ID2D1RenderTarget *pTarget, COLORREF colour) noexcept {

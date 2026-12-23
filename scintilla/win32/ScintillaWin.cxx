@@ -573,7 +573,7 @@ HRESULT DirectDevice::CreateDevice() noexcept {
 		return hr;
 	}
 
-	hr = pD2DFactory->CreateDevice(pDXGIDevice.Get(), pDirect2DDevice.ReleaseAndGetAddressOf());
+	hr = pD2DFactory->CreateDevice(pDXGIDevice.Get(), pDirect2DDevice.GetAddressOf());
 	if (FAILED(hr)) {
 		// Platform::DebugPrintf("Failed to create D2D device 0x%lx\n", hr);
 	}
@@ -939,7 +939,7 @@ namespace {
 
 HRESULT CreateHwndRenderTarget(const D2D1_RENDER_TARGET_PROPERTIES *renderTargetProperties,
 	const D2D1_HWND_RENDER_TARGET_PROPERTIES *hwndRenderTargetProperties, HwndRenderTarget &hwndRT) noexcept {
-	return pD2DFactory->CreateHwndRenderTarget(renderTargetProperties, hwndRenderTargetProperties, hwndRT.ReleaseAndGetAddressOf());
+	return pD2DFactory->CreateHwndRenderTarget(renderTargetProperties, hwndRenderTargetProperties, hwndRT.GetAddressOf());
 }
 
 }
@@ -997,7 +997,6 @@ HRESULT ScintillaWin::Create3D() noexcept {
 	if (device.pDirect2DDevice) {
 		return S_OK;
 	}
-	targets.Release();
 	pDXGISwapChain = nullptr;
 	device.Release();
 	const HRESULT hr = device.CreateDevice();
@@ -1034,7 +1033,7 @@ void ScintillaWin::CreateRenderTarget() noexcept {
 		HRESULT hr = Create3D();	// Need pDirect2DDevice
 		if (SUCCEEDED(hr)) {
 			hr = device.pDirect2DDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
-				targets.pDeviceContext.ReleaseAndGetAddressOf());
+				targets.pDeviceContext.GetAddressOf());
 			if (FAILED(hr)) {
 				// Platform::DebugPrintf("Failed CreateDeviceContext 0x%lx\n", hr);
 			} else {
@@ -2439,11 +2438,11 @@ sptr_t ScintillaWin::SciMessage(Message iMessage, uptr_t wParam, sptr_t lParam) 
 				} else {
 					bidirectional = Bidirectional::Disabled;
 				}
-				DropRenderTarget();
 				view.bufferedDraw = technologyNew == Technology::Default;
 				technology = technologyNew;
 				// Invalidate all cached information including layout.
 				vs.fontsValid = false;
+				DropRenderTarget();
 				UpdateRenderingParams(true);
 				InvalidateStyleRedraw();
 			}
