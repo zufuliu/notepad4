@@ -660,7 +660,7 @@ class ScintillaWin final :
 		surface->SetRenderingParams(defaultRenderingParams.Get(), customRenderingParams.Get());
 	}
 	bool UpdateRenderingParams(bool force) noexcept;
-	void CreateRenderTarget() noexcept;
+	HRESULT CreateRenderTarget() noexcept;
 #if _WIN32_WINNT >= _WIN32_WINNT_WIN7
 	HRESULT Create3D() noexcept;
 	HRESULT SetBackBuffer(IDXGISwapChain1 *pSwapChain) const noexcept;
@@ -1007,8 +1007,8 @@ HRESULT ScintillaWin::Create3D() noexcept {
 }
 #endif
 
-void ScintillaWin::CreateRenderTarget() noexcept {
-	HWND hw = MainHWND();
+HRESULT ScintillaWin::CreateRenderTarget() noexcept {
+	HWND hwnd = MainHWND();
 
 	// Create a Direct2D render target.
 
@@ -1021,33 +1021,36 @@ void ScintillaWin::CreateRenderTarget() noexcept {
 		const HRESULT hr = CreateDCRenderTarget(&drtp, targets.pDCRT);
 		if (FAILED(hr)) {
 			// Platform::DebugPrintf("Failed CreateDCRenderTarget 0x%lx\n", hr);
-			targets.Release();
+			DropRenderTarget();
 		} else {
 			//D2D1::Matrix3x2F invertX = D2D1::Matrix3x2F(-1, 0, 0, 1, 0, 0);
 			//D2D1::Matrix3x2F moveX = D2D1::Matrix3x2F::Translation(rc.right - rc.left, 0);
 			//pRenderTarget->SetTransform(invertX * moveX);
 		}
+		return hr;
 	}
 #if _WIN32_WINNT >= _WIN32_WINNT_WIN7
-	else if (technology == Technology::DirectWrite1) {
+	if (technology == Technology::DirectWrite1) {
 		HRESULT hr = Create3D();	// Need pDirect2DDevice
 		if (SUCCEEDED(hr)) {
 			hr = device.pDirect2DDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
 				targets.pDeviceContext.GetAddressOf());
 			if (FAILED(hr)) {
 				// Platform::DebugPrintf("Failed CreateDeviceContext 0x%lx\n", hr);
+				DropRenderTarget();
 			} else {
-				hr = CreateSwapChain(hw);
+				hr = CreateSwapChain(hwnd);
 				if (FAILED(hr)) {
 					// Platform::DebugPrintf("Failed CreateSwapChain 0x%lx\n", hr);
-					targets.Release();
+					DropRenderTarget();
 				}
 			}
 		}
+		return hr;
 	}
 #endif
-	else { // DirectWrite or DirectWriteRetain
-		const RECT rc = GetClientRect(hw);
+	{ // DirectWrite or DirectWriteRetain
+		const RECT rc = GetClientRect(hwnd);
 
 		const D2D1_RENDER_TARGET_PROPERTIES drtp = D2D1::RenderTargetProperties(
 			D2D1_RENDER_TARGET_TYPE_DEFAULT,
@@ -1058,15 +1061,16 @@ void ScintillaWin::CreateRenderTarget() noexcept {
 			D2D1_PRESENT_OPTIONS_RETAIN_CONTENTS : D2D1_PRESENT_OPTIONS_NONE;
 
 		const D2D1_HWND_RENDER_TARGET_PROPERTIES dhrtp = D2D1::HwndRenderTargetProperties(
-			hw,
+			hwnd,
 			GetSizeUFromRect(rc),
 			presentOptions);
 
 		const HRESULT hr = CreateHwndRenderTarget(&drtp, &dhrtp, targets.pHwndRT);
 		if (FAILED(hr)) {
 			// Platform::DebugPrintf("Failed CreateHwndRenderTarget 0x%lx\n", hr);
-			targets.Release();
+			DropRenderTarget();
 		}
+		return hr;
 	}
 }
 
@@ -2423,12 +2427,7 @@ sptr_t ScintillaWin::SciMessage(Message iMessage, uptr_t wParam, sptr_t lParam) 
 		break;
 
 	case Message::SetTechnology:
-		if (const Technology technologyNew = static_cast<Technology>(wParam);
-			(technologyNew == Technology::Default) ||
-			(technologyNew == Technology::DirectWriteRetain) ||
-			(technologyNew == Technology::DirectWriteDC) ||
-			(technologyNew == Technology::DirectWrite) ||
-			(technologyNew == Technology::DirectWrite1)) {
+		if (const Technology technologyNew = static_cast<Technology>(wParam); technologyNew <= Technology::DirectWrite1) {
 			if (technology != technologyNew) {
 				if (technologyNew != Technology::Default) {
 					if (!LoadD2D()) {
