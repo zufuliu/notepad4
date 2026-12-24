@@ -1709,7 +1709,7 @@ ID2D1Factory *pD2DFactory = nullptr;
 #endif
 
 #if _WIN32_WINNT >= _WIN32_WINNT_WIN7
-HRESULT CreateD3D(D3D11Device &device) noexcept {
+HRESULT CreateD3D(D3D11Device &device, D2D1_RENDER_TARGET_TYPE renderTargetType) noexcept {
 	const auto fnCreateDevice = fnDCD;
 	if (!fnCreateDevice) {
 		return E_FAIL;
@@ -1729,7 +1729,7 @@ HRESULT CreateD3D(D3D11Device &device) noexcept {
 	// Try for a hardware device but, if that fails, fall back to the Warp software rasterizer.
 	ComPtr<ID3D11Device> upDevice;
 	HRESULT hr = E_FAIL;
-	unsigned typesToTry = D3D_DRIVER_TYPE_HARDWARE | (D3D_DRIVER_TYPE_WARP << 4);
+	unsigned typesToTry = (renderTargetType == D2D1_RENDER_TARGET_TYPE_DEFAULT) ? (D3D_DRIVER_TYPE_HARDWARE | (D3D_DRIVER_TYPE_WARP << 4)) : D3D_DRIVER_TYPE_WARP;
 	while (typesToTry) {
 		hr = fnCreateDevice(nullptr,
 			static_cast<D3D_DRIVER_TYPE>(typesToTry & 15),

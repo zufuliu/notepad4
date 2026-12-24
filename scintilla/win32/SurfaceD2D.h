@@ -19,7 +19,7 @@ extern ID2D1Factory1 *pD2DFactory;
 extern IDWriteFactory1 *pIDWriteFactory;
 
 using D3D11Device = ComPtr<ID3D11Device1>;
-extern HRESULT CreateD3D(D3D11Device &device) noexcept;
+extern HRESULT CreateD3D(D3D11Device &device, D2D1_RENDER_TARGET_TYPE renderTargetType) noexcept;
 
 using WriteRenderingParams = ComPtr<IDWriteRenderingParams1>;
 

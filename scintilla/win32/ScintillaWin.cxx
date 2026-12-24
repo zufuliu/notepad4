@@ -520,6 +520,10 @@ struct RenderTargets {
 	ComPtr<ID2D1DeviceContext> pDeviceContext;
 #endif
 	bool valid = true;
+	uint8_t renderTargetType = D2D1_RENDER_TARGET_TYPE_SOFTWARE;
+	bool useGPU = false;
+	bool wakeupOnce = false;
+	HANDLE wakeupThread{};
 	[[nodiscard]] ID2D1RenderTarget *RenderTarget() const noexcept {
 		if (pHwndRT)
 			return pHwndRT.Get();
@@ -548,7 +552,7 @@ struct DirectDevice {
 	ComPtr<IDXGIDevice> pDXGIDevice;
 
 	void Release() noexcept;
-	HRESULT CreateDevice() noexcept;
+	HRESULT CreateDevice(D2D1_RENDER_TARGET_TYPE renderTargetType) noexcept;
 };
 
 void DirectDevice::Release() noexcept {
@@ -557,12 +561,12 @@ void DirectDevice::Release() noexcept {
 	pDXGIDevice = nullptr;
 }
 
-HRESULT DirectDevice::CreateDevice() noexcept {
+HRESULT DirectDevice::CreateDevice(D2D1_RENDER_TARGET_TYPE renderTargetType) noexcept {
 	if (pDirect2DDevice) {	// Must be released before creation
 		return E_FAIL;
 	}
 
-	HRESULT hr = CreateD3D(pDirect3DDevice);
+	HRESULT hr = CreateD3D(pDirect3DDevice, renderTargetType);
 	if (FAILED(hr)) {
 		return hr;
 	}
@@ -662,7 +666,7 @@ class ScintillaWin final :
 	bool UpdateRenderingParams(bool force) noexcept;
 	HRESULT CreateRenderTarget() noexcept;
 #if _WIN32_WINNT >= _WIN32_WINNT_WIN7
-	HRESULT Create3D() noexcept;
+	HRESULT Create3D(D2D1_RENDER_TARGET_TYPE renderTargetType) noexcept;
 	HRESULT SetBackBuffer(IDXGISwapChain1 *pSwapChain) const noexcept;
 	HRESULT CreateSwapChain(HWND hwnd) noexcept;
 #endif
@@ -942,6 +946,23 @@ HRESULT CreateHwndRenderTarget(const D2D1_RENDER_TARGET_PROPERTIES *renderTarget
 	return pD2DFactory->CreateHwndRenderTarget(renderTargetProperties, hwndRenderTargetProperties, hwndRT.GetAddressOf());
 }
 
+DWORD WINAPI WakeupGPUThread(LPVOID lpParam) {
+	const D2D1_RENDER_TARGET_PROPERTIES drtp = D2D1::RenderTargetProperties(
+		D2D1_RENDER_TARGET_TYPE_DEFAULT,
+		{ DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE },
+		dpiDefault, dpiDefault);
+	ID2D1DCRenderTarget *renderTarget = nullptr;
+	// const ElapsedPeriod period;
+	/*const HRESULT hr = */pD2DFactory->CreateDCRenderTarget(&drtp, &renderTarget);
+	if (renderTarget) {
+		renderTarget->Release();
+	}
+	// const double duration = period.Duration()*1e3;
+	::PostMessage(static_cast<HWND>(lpParam), static_cast<UINT>(Message::SetTechnology), 0, TRUE);
+	// printf("D2D GPU wakeup %lx: %.6f\n", hr, duration);
+	return 0;
+}
+
 }
 
 bool ScintillaWin::UpdateRenderingParams(bool force) noexcept {
@@ -993,13 +1014,13 @@ bool ScintillaWin::UpdateRenderingParams(bool force) noexcept {
 }
 
 #if _WIN32_WINNT >= _WIN32_WINNT_WIN7
-HRESULT ScintillaWin::Create3D() noexcept {
+HRESULT ScintillaWin::Create3D(D2D1_RENDER_TARGET_TYPE renderTargetType) noexcept {
 	if (device.pDirect2DDevice) {
 		return S_OK;
 	}
 	pDXGISwapChain = nullptr;
 	device.Release();
-	const HRESULT hr = device.CreateDevice();
+	const HRESULT hr = device.CreateDevice(renderTargetType);
 	if (FAILED(hr)) {
 		device.Release();
 	}
@@ -1011,10 +1032,11 @@ HRESULT ScintillaWin::CreateRenderTarget() noexcept {
 	HWND hwnd = MainHWND();
 
 	// Create a Direct2D render target.
+	const D2D1_RENDER_TARGET_TYPE renderTargetType = static_cast<D2D1_RENDER_TARGET_TYPE>(targets.renderTargetType);
 
 	if (technology == Technology::DirectWriteDC) {
 		const D2D1_RENDER_TARGET_PROPERTIES drtp = D2D1::RenderTargetProperties(
-			D2D1_RENDER_TARGET_TYPE_DEFAULT,
+			renderTargetType,
 			{ DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE },
 			dpiDefault, dpiDefault);
 
@@ -1031,7 +1053,7 @@ HRESULT ScintillaWin::CreateRenderTarget() noexcept {
 	}
 #if _WIN32_WINNT >= _WIN32_WINNT_WIN7
 	if (technology == Technology::DirectWrite1) {
-		HRESULT hr = Create3D();	// Need pDirect2DDevice
+		HRESULT hr = Create3D(renderTargetType);	// Need pDirect2DDevice
 		if (SUCCEEDED(hr)) {
 			hr = device.pDirect2DDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
 				targets.pDeviceContext.GetAddressOf());
@@ -1053,7 +1075,7 @@ HRESULT ScintillaWin::CreateRenderTarget() noexcept {
 		const RECT rc = GetClientRect(hwnd);
 
 		const D2D1_RENDER_TARGET_PROPERTIES drtp = D2D1::RenderTargetProperties(
-			D2D1_RENDER_TARGET_TYPE_DEFAULT,
+			renderTargetType,
 			{ DXGI_FORMAT_UNKNOWN, D2D1_ALPHA_MODE_UNKNOWN },
 			dpiDefault, dpiDefault);
 
@@ -1154,10 +1176,17 @@ void ScintillaWin::EnsureRenderTarget(HDC hdc) noexcept {
 		targets.valid = true;
 	}
 	if (!targets.RenderTarget()) {
-		CreateRenderTarget();
+		// const ElapsedPeriod period;
+		const HRESULT hr = CreateRenderTarget();
+		// const double duration = period.Duration()*1e3;
+		// printf("CreateRenderTarget %d/%d: %.6f\n", (int)technology, targets.renderTargetType, duration);
 		// Pixmaps were created to be compatible with previous render target so
 		// need to be recreated.
 		DropGraphics();
+		if (SUCCEEDED(hr) && targets.useGPU && !targets.wakeupOnce) {
+			targets.wakeupOnce = true;
+			targets.wakeupThread = ::CreateThread(nullptr, 0, WakeupGPUThread, MainHWND(), 0, nullptr);
+		}
 	}
 
 	if ((technology == Technology::DirectWriteDC) && targets.pDCRT) {	// DC RenderTarget needs binding
@@ -2427,6 +2456,23 @@ sptr_t ScintillaWin::SciMessage(Message iMessage, uptr_t wParam, sptr_t lParam) 
 		break;
 
 	case Message::SetTechnology:
+		if (lParam != 0) {
+			targets.renderTargetType = D2D1_RENDER_TARGET_TYPE_DEFAULT;
+			HANDLE handle = targets.wakeupThread;
+			targets.wakeupThread = {};
+			::CloseHandle(handle);
+#if _WIN32_WINNT >= _WIN32_WINNT_WIN7
+			device.Release();
+#endif
+			if (technology != Technology::Default) {
+				// Invalidate all cached information including layout.
+				vs.fontsValid = false;
+				DropRenderTarget();
+				UpdateRenderingParams(true);
+				InvalidateStyleRedraw();
+			}
+			break;
+		}
 		if (const Technology technologyNew = static_cast<Technology>(wParam); technologyNew <= Technology::DirectWrite1) {
 			if (technology != technologyNew) {
 				if (technologyNew != Technology::Default) {
@@ -2439,6 +2485,7 @@ sptr_t ScintillaWin::SciMessage(Message iMessage, uptr_t wParam, sptr_t lParam) 
 				}
 				view.bufferedDraw = technologyNew == Technology::Default;
 				technology = technologyNew;
+				targets.useGPU = technologyNew != Technology::Default;
 				// Invalidate all cached information including layout.
 				vs.fontsValid = false;
 				DropRenderTarget();
@@ -4536,7 +4583,7 @@ void ScintillaWin::CTPaint(HWND hWnd) {
 		// Create a Direct2D render target.
 
 		const D2D1_RENDER_TARGET_PROPERTIES drtp = D2D1::RenderTargetProperties(
-			D2D1_RENDER_TARGET_TYPE_DEFAULT,
+			static_cast<D2D1_RENDER_TARGET_TYPE>(targets.renderTargetType),
 			{ DXGI_FORMAT_UNKNOWN, D2D1_ALPHA_MODE_UNKNOWN },
 			dpiDefault, dpiDefault);
 
