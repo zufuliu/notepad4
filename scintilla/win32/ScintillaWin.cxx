@@ -519,11 +519,13 @@ struct RenderTargets {
 #if _WIN32_WINNT >= _WIN32_WINNT_WIN7
 	ComPtr<ID2D1DeviceContext> pDeviceContext;
 #endif
-	bool valid = true;
 	uint8_t renderTargetType = D2D1_RENDER_TARGET_TYPE_SOFTWARE;
+	bool dropDevice = false;
+	bool dropTarget = false;
 	bool useGPU = false;
-	bool wakeupOnce = false;
+	HWND hwnd{};
 	HANDLE wakeupThread{};
+	DCRenderTarget wakeupTarget;
 	[[nodiscard]] ID2D1RenderTarget *RenderTarget() const noexcept {
 		if (pHwndRT)
 			return pHwndRT.Get();
@@ -562,10 +564,6 @@ void DirectDevice::Release() noexcept {
 }
 
 HRESULT DirectDevice::CreateDevice(D2D1_RENDER_TARGET_TYPE renderTargetType) noexcept {
-	if (pDirect2DDevice) {	// Must be released before creation
-		return E_FAIL;
-	}
-
 	HRESULT hr = CreateD3D(pDirect3DDevice, renderTargetType);
 	if (FAILED(hr)) {
 		return hr;
@@ -664,7 +662,7 @@ class ScintillaWin final :
 		surface->SetRenderingParams(defaultRenderingParams.Get(), customRenderingParams.Get());
 	}
 	bool UpdateRenderingParams(bool force) noexcept;
-	HRESULT CreateRenderTarget() noexcept;
+	HRESULT CreateRenderTarget(HWND hwnd) noexcept;
 #if _WIN32_WINNT >= _WIN32_WINNT_WIN7
 	HRESULT Create3D(D2D1_RENDER_TARGET_TYPE renderTargetType) noexcept;
 	HRESULT SetBackBuffer(IDXGISwapChain1 *pSwapChain) const noexcept;
@@ -946,19 +944,16 @@ HRESULT CreateHwndRenderTarget(const D2D1_RENDER_TARGET_PROPERTIES *renderTarget
 	return pD2DFactory->CreateHwndRenderTarget(renderTargetProperties, hwndRenderTargetProperties, hwndRT.GetAddressOf());
 }
 
-DWORD WINAPI WakeupGPUThread(LPVOID lpParam) {
+DWORD WINAPI WakeupGPUThread(LPVOID lpParam) noexcept {
+	auto &targets = *static_cast<RenderTargets *>(lpParam);
 	const D2D1_RENDER_TARGET_PROPERTIES drtp = D2D1::RenderTargetProperties(
 		D2D1_RENDER_TARGET_TYPE_DEFAULT,
 		{ DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE },
 		dpiDefault, dpiDefault);
-	ID2D1DCRenderTarget *renderTarget = nullptr;
 	// const ElapsedPeriod period;
-	/*const HRESULT hr = */pD2DFactory->CreateDCRenderTarget(&drtp, &renderTarget);
-	if (renderTarget) {
-		renderTarget->Release();
-	}
+	/*const HRESULT hr = */pD2DFactory->CreateDCRenderTarget(&drtp, targets.wakeupTarget.GetAddressOf());
 	// const double duration = period.Duration()*1e3;
-	::PostMessage(static_cast<HWND>(lpParam), static_cast<UINT>(Message::SetTechnology), 0, TRUE);
+	::PostMessage(targets.hwnd, static_cast<UINT>(Message::SetTechnology), 0, TRUE);
 	// printf("D2D GPU wakeup %lx: %.6f\n", hr, duration);
 	return 0;
 }
@@ -1015,9 +1010,10 @@ bool ScintillaWin::UpdateRenderingParams(bool force) noexcept {
 
 #if _WIN32_WINNT >= _WIN32_WINNT_WIN7
 HRESULT ScintillaWin::Create3D(D2D1_RENDER_TARGET_TYPE renderTargetType) noexcept {
-	if (device.pDirect2DDevice) {
+	if (device.pDirect2DDevice && !targets.dropDevice) {
 		return S_OK;
 	}
+	targets.dropDevice = false;
 	pDXGISwapChain = nullptr;
 	device.Release();
 	const HRESULT hr = device.CreateDevice(renderTargetType);
@@ -1028,9 +1024,7 @@ HRESULT ScintillaWin::Create3D(D2D1_RENDER_TARGET_TYPE renderTargetType) noexcep
 }
 #endif
 
-HRESULT ScintillaWin::CreateRenderTarget() noexcept {
-	HWND hwnd = MainHWND();
-
+HRESULT ScintillaWin::CreateRenderTarget(HWND hwnd) noexcept {
 	// Create a Direct2D render target.
 	const D2D1_RENDER_TARGET_TYPE renderTargetType = static_cast<D2D1_RENDER_TARGET_TYPE>(targets.renderTargetType);
 
@@ -1171,26 +1165,29 @@ HRESULT ScintillaWin::CreateSwapChain(HWND hwnd) noexcept {
 #endif // _WIN32_WINNT >= _WIN32_WINNT_WIN7
 
 void ScintillaWin::EnsureRenderTarget(HDC hdc) noexcept {
-	if (!targets.valid) {
+	HWND hwnd = MainHWND();
+	if (targets.dropTarget) {
+		targets.dropTarget = false;
 		DropRenderTarget();
-		targets.valid = true;
 	}
 	if (!targets.RenderTarget()) {
 		// const ElapsedPeriod period;
-		const HRESULT hr = CreateRenderTarget();
+		const HRESULT hr = CreateRenderTarget(hwnd);
 		// const double duration = period.Duration()*1e3;
 		// printf("CreateRenderTarget %d/%d: %.6f\n", (int)technology, targets.renderTargetType, duration);
 		// Pixmaps were created to be compatible with previous render target so
 		// need to be recreated.
 		DropGraphics();
-		if (SUCCEEDED(hr) && targets.useGPU && !targets.wakeupOnce) {
-			targets.wakeupOnce = true;
-			targets.wakeupThread = ::CreateThread(nullptr, 0, WakeupGPUThread, MainHWND(), 0, nullptr);
+		if (SUCCEEDED(hr) && targets.useGPU && !targets.hwnd) {
+			targets.hwnd = hwnd;
+			targets.wakeupThread = ::CreateThread(nullptr, 0, WakeupGPUThread, &targets, 0, nullptr);
+		} else if (SUCCEEDED(hr)) {
+			targets.wakeupTarget = nullptr;
 		}
 	}
 
 	if ((technology == Technology::DirectWriteDC) && targets.pDCRT) {	// DC RenderTarget needs binding
-		const RECT rcWindow = GetClientRect(MainHWND());
+		const RECT rcWindow = GetClientRect(hwnd);
 		const HRESULT hr = targets.pDCRT->BindDC(hdc, &rcWindow);
 		if (FAILED(hr)) {
 			//Platform::DebugPrintf("BindDC failed 0x%lx\n", hr);
@@ -1489,7 +1486,7 @@ sptr_t ScintillaWin::WndPaint() {
 		::ValidateRect(MainHWND(), nullptr);
 	}
 	paintState = PaintState::notPainting;
-
+	// printf("%s %d/%d: %.6f\n", __func__, (int)technology, targets.renderTargetType, ep.Duration()*1e3);
 	// Restore debug output state
 	//Platform::ShowAssertionPopUps(assertsPopup);
 
@@ -1963,7 +1960,7 @@ void ScintillaWin::SizeWindow() {
 		if (paintState == PaintState::notPainting) {
 			DropRenderTarget();
 		} else {
-			targets.valid = false;
+			targets.dropTarget = true;
 		}
 	}
 	//Platform::DebugPrintf("Scintilla WM_SIZE %d %d\n", LOWORD(lParam), HIWORD(lParam));
@@ -2458,12 +2455,10 @@ sptr_t ScintillaWin::SciMessage(Message iMessage, uptr_t wParam, sptr_t lParam) 
 	case Message::SetTechnology:
 		if (lParam != 0) {
 			targets.renderTargetType = D2D1_RENDER_TARGET_TYPE_DEFAULT;
+			targets.dropDevice = true;
 			HANDLE handle = targets.wakeupThread;
 			targets.wakeupThread = {};
 			::CloseHandle(handle);
-#if _WIN32_WINNT >= _WIN32_WINNT_WIN7
-			device.Release();
-#endif
 			if (technology != Technology::Default) {
 				// Invalidate all cached information including layout.
 				vs.fontsValid = false;
@@ -4148,11 +4143,13 @@ void ScintillaWin::FullPaint() {
  * This paint will not be abandoned.
  */
 void ScintillaWin::FullPaintDC(HDC hdc) {
+	//const ElapsedPeriod ep;
 	paintState = PaintState::painting;
 	rcPaint = GetClientRectangle();
 	paintingAllText = true;
 	PaintDC(hdc);
 	paintState = PaintState::notPainting;
+	// printf("%s %d/%d: %.6f\n", __func__, (int)technology, targets.renderTargetType, ep.Duration()*1e3);
 }
 
 // https://docs.microsoft.com/en-us/windows/desktop/api/oleidl/nf-oleidl-idroptarget-dragenter
