@@ -581,6 +581,7 @@ BEGIN
 		MENUITEM "Ustawienia &długości wierszy...",IDM_VIEW_LONGLINESETTINGS
 		MENUITEM "Ustawienia &autouzupełniania...",	IDM_VIEW_AUTOCOMPLETION_SETTINGS
 		MENUITEM "I&gnoruj wielkość liter podczas autouzupełniania",IDM_VIEW_AUTOCOMPLETION_IGNORECASE
+		MENUITEM "Wyłącz tryb zastępowania (zawsze wstawianie)(&D)",		IDM_VIEW_DISABLE_OVERTYPE
 		MENUITEM "Włącz metodę wprowadzania LaTe&X",IDM_SET_LATEX_INPUT_METHOD
 		POPUP "Opcje zaznaczania i &edycji"
 		BEGIN

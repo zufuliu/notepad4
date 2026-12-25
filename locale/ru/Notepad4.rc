@@ -582,6 +582,7 @@ BEGIN
 		MENUITEM "Настройки длинных строк...",								IDM_VIEW_LONGLINESETTINGS
 		MENUITEM "Настройки а&втозавершения...",							IDM_VIEW_AUTOCOMPLETION_SETTINGS
 		MENUITEM "Не учитывать &регистр при автозавершении",						IDM_VIEW_AUTOCOMPLETION_IGNORECASE
+		MENUITEM "Отключить режим замены (всегда вставка)(&D)",		IDM_VIEW_DISABLE_OVERTYPE
 		MENUITEM "Метод ввода LaTe&X",									IDM_SET_LATEX_INPUT_METHOD
 		POPUP "Вы&деление и редактирование"
 		BEGIN

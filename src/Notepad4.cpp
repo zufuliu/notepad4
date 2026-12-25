@@ -204,6 +204,18 @@ static int iAutoScaleToolbar;
 static bool bShowStatusbar;
 static bool bInFullScreenMode;
 static int iFullScreenMode;
+static bool bDisableOvertype = true;
+
+static void ApplyOvertypeSetting() noexcept {
+	if (hwndEdit == nullptr) {
+		return;
+	}
+	SciCall_AssignCmdKey((SCK_INSERT + (SCMOD_NORM << 16)),
+		bDisableOvertype ? SCI_NULL : SCI_EDITTOGGLEOVERTYPE);
+	if (bDisableOvertype) {
+		SciCall_SetOvertype(false);
+	}
+}
 
 struct WININFO {
 	int x;
@@ -1776,6 +1788,7 @@ void EditCreate(HWND hwndParent) noexcept {
 	SciCall_AssignCmdKey((SCK_END + (SCMOD_NORM << 16)), SCI_LINEENDWRAP);
 	SciCall_AssignCmdKey((SCK_HOME + (SCMOD_SHIFT << 16)), SCI_VCHOMEWRAPEXTEND);
 	SciCall_AssignCmdKey((SCK_END + (SCMOD_SHIFT << 16)), SCI_LINEENDWRAPEXTEND);
+	ApplyOvertypeSetting();
 
 	iRenderingTechnology = SciCall_GetTechnology();
 	iBidirectional = SciCall_GetBidirectional();
@@ -2635,6 +2648,7 @@ void MsgInitMenu(HWND hwnd, WPARAM wParam, LPARAM lParam) noexcept {
 	CheckMenuRadioItem(hmenu, IDM_SET_BIDIRECTIONAL_NONE, IDM_SET_BIDIRECTIONAL_R2L, i, MF_BYCOMMAND);
 
 	CheckCmd(hmenu, IDM_SET_USE_INLINE_IME, bUseInlineIME);
+	CheckCmd(hmenu, IDM_VIEW_DISABLE_OVERTYPE, bDisableOvertype);
 
 	CheckCmd(hmenu, IDM_VIEW_NOSAVERECENT, bSaveRecentFiles);
 	CheckCmd(hmenu, IDM_VIEW_NOSAVEFINDREPL, bSaveFindReplace);
@@ -4244,6 +4258,12 @@ LRESULT MsgCommand(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 		SciCall_SetIMEInteraction(bUseInlineIME);
 		break;
 
+	case IDM_VIEW_DISABLE_OVERTYPE:
+		bDisableOvertype = !bDisableOvertype;
+		ApplyOvertypeSetting();
+		SaveSettingsNow(false, true);
+		break;
+
 	case IDM_VIEW_FONTQUALITY_DEFAULT:
 	case IDM_VIEW_FONTQUALITY_NONE:
 	case IDM_VIEW_FONTQUALITY_STANDARD:
@@ -5074,7 +5094,9 @@ LRESULT MsgNotify(HWND hwnd, WPARAM wParam, LPARAM lParam) {
 				return TRUE;
 
 			case StatusItem_OvrMode:
-				SciCall_EditToggleOvertype();
+				if (!bDisableOvertype) {
+					SciCall_EditToggleOvertype();
+				}
 				return TRUE;
 
 			default:
@@ -5196,6 +5218,8 @@ void LoadSettings() noexcept {
 	bHighlightCurrentSubLine = (iValue >= 10);
 	iHighlightCurrentLine = clamp(static_cast<LineHighlightMode>(iValue % 10), LineHighlightMode_None, LineHighlightMode_OutlineFrame);
 	bShowIndentGuides = section.GetBool(L"ShowIndentGuides", false);
+	bDisableOvertype = section.GetBool(L"DisableOvertype", true);
+	ApplyOvertypeSetting();
 
 	autoCompletionConfig.bIndentText = section.GetBool(L"AutoIndent", true);
 	autoCompletionConfig.iCompleteOption = section.GetInt(L"AutoCompleteOption", AutoCompletionOption_Default);
@@ -5504,6 +5528,7 @@ void SaveSettings(bool bSaveSettingsNow) noexcept {
 	section.SetIntEx(L"AutoCompleteScope", iValue, AutoCompleteScope_Default);
 	section.SetIntEx(L"AutoCScanWordsTimeout", autoCompletionConfig.dwScanWordsTimeout, AUTOC_SCAN_WORDS_DEFAULT_TIMEOUT);
 	section.SetBoolEx(L"AutoCIgnoreCase", autoCompletionConfig.bIgnoreCase, false);
+	section.SetBool(L"DisableOvertype", bDisableOvertype);
 	section.SetBoolEx(L"LaTeXInputMethod", autoCompletionConfig.bLaTeXInputMethod, false);
 	section.SetIntEx(L"AutoCVisibleItemCount", autoCompletionConfig.iVisibleItemCount, 16);
 	section.SetIntEx(L"AutoCMinWordLength", autoCompletionConfig.iMinWordLength, 1);

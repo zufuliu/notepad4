@@ -581,6 +581,7 @@ BEGIN
 		MENUITEM "Réglage de &la limite de ligne DOS...",			IDM_VIEW_LONGLINESETTINGS
 		MENUITEM "Réglage de l'&auto-complétion...",	IDM_VIEW_AUTOCOMPLETION_SETTINGS
 		MENUITEM "Autocomplétion &insensible à la casse",	IDM_VIEW_AUTOCOMPLETION_IGNORECASE
+		MENUITEM "Désactiver la refrappe (toujours insertion)(&D)",		IDM_VIEW_DISABLE_OVERTYPE
 		MENUITEM "Activer la méthode de saisie LaTe&X",		IDM_SET_LATEX_INPUT_METHOD
 		POPUP "Options de sélection &et d'édition"
 		BEGIN
