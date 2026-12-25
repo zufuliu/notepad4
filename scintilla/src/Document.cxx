@@ -57,6 +57,9 @@
 #include "Decoration.h"
 #include "CaseFolder.h"
 #include "Document.h"
+#if defined(NP2_RUNTIME_SIMD)
+#include "EditorSimd.h"
+#endif
 #include "RESearch.h"
 #include "UniConversion.h"
 #include "ElapsedPeriod.h"
@@ -65,6 +68,7 @@ using namespace Scintilla;
 using namespace Scintilla::Internal;
 using namespace Lexilla;
 
+#if !defined(NP2_SIMD_VARIANT_ONLY)
 LexInterface::LexInterface(Document *pdoc_) noexcept : pdoc{pdoc_} {
 }
 
@@ -3072,6 +3076,31 @@ Sci::Position Document::ExtendStyleRange(Sci::Position pos, int delta, bool sing
 	return pos;
 }
 
+#if defined(NP2_RUNTIME_SIMD)
+decltype(&Document::BraceMatch) Document::braceMatchImpl = &Document::BraceMatchSSE2;
+
+void EditorSimd::Select(SimdLevel level) noexcept {
+	CellBuffer::insertStringImpl = (level == SimdLevel::SSE2) ? &CellBuffer::BasicInsertStringSSE2 : &CellBuffer::BasicInsertStringAVX2;
+	switch (level) {
+	case SimdLevel::SSE2: Document::braceMatchImpl = &Document::BraceMatchSSE2; break;
+	case SimdLevel::AVX2: Document::braceMatchImpl = &Document::BraceMatchAVX2; break;
+	case SimdLevel::AVX512: Document::braceMatchImpl = &Document::BraceMatchAVX512; break;
+	}
+}
+
+Sci::Position Document::BraceMatch(Sci::Position position, Sci::Position startPos) const noexcept {
+	return (this->*braceMatchImpl)(position, startPos);
+}
+#define NP2_BRACE_METHOD BraceMatchSSE2
+#else
+#define NP2_BRACE_METHOD BraceMatch
+#endif
+#elif NP2_USE_AVX512
+#define NP2_BRACE_METHOD BraceMatchAVX512
+#else
+#define NP2_BRACE_METHOD BraceMatchAVX2
+#endif // !NP2_SIMD_VARIANT_ONLY
+
 namespace {
 
 constexpr char BraceOpposite(char ch) noexcept {
@@ -3090,7 +3119,7 @@ constexpr char BraceOpposite(char ch) noexcept {
 }
 
 // TODO: should be able to extend styled region to find matching brace
-Sci::Position Document::BraceMatch(Sci::Position position, Sci::Position startPos) const noexcept {
+Sci::Position Document::NP2_BRACE_METHOD(Sci::Position position, Sci::Position startPos) const noexcept {
 	const unsigned char chBrace = CharAt(position);
 	const unsigned char chSeek = BraceOpposite(chBrace);
 	if (chSeek == '\0') {
@@ -3408,6 +3437,9 @@ Sci::Position Document::BraceMatch(Sci::Position position, Sci::Position startPo
 	return -1;
 }
 
+#undef NP2_BRACE_METHOD
+
+#if !defined(NP2_SIMD_VARIANT_ONLY)
 namespace {
 
 // Define a way for the Regular Expression code to access the document
@@ -4010,3 +4042,4 @@ const char *BuiltinRegex::SubstituteByPosition(const Document *doc, const char *
 RegexSearchBase *Scintilla::Internal::CreateRegexSearch(const CharClassify *charClassTable) {
 	return new BuiltinRegex(charClassTable);
 }
+#endif // !NP2_SIMD_VARIANT_ONLY

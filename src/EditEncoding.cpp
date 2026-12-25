@@ -1,5 +1,10 @@
 // Edit Encoding
 
+#if defined(NP2_SIMD_VARIANT_ONLY)
+#include <cstdint>
+#include "simd/Simd.h"
+#include "VectorISA.h"
+#else
 #include <windows.h>
 #include <shlwapi.h>
 #include <shellapi.h>
@@ -11,6 +16,9 @@
 #include "Helpers.h"
 #include "Notepad4.h"
 #include "Edit.h"
+#if defined(NP2_RUNTIME_SIMD)
+#include "simd/Simd.h"
+#endif
 #include "Styles.h"
 #include "Dialogs.h"
 #include "resource.h"
@@ -2105,7 +2113,17 @@ bool IsUTF8(const char *data, DWORD length) noexcept {
 }
 #endif // !NP2_USE_AVX2
 
+#endif // !NP2_SIMD_VARIANT_ONLY
+
+#if defined(NP2_SIMD_VARIANT_ONLY)
+#if NP2_USE_AVX512
+const char *CheckUTF7AVX512(const char *pTest, DWORD nLength) noexcept {
+#else
+const char *CheckUTF7AVX2(const char *pTest, DWORD nLength) noexcept {
+#endif
+#else
 static const char *CheckUTF7(const char *pTest, DWORD nLength) noexcept {
+#endif
 	const char *pt = pTest;
 #if NP2_USE_AVX512
 	if (nLength >= sizeof(__m512i)) {
@@ -2237,6 +2255,11 @@ static const char *CheckUTF7(const char *pTest, DWORD nLength) noexcept {
 	// end _WIN32
 #endif
 }
+
+#if !defined(NP2_SIMD_VARIANT_ONLY)
+#if defined(NP2_RUNTIME_SIMD)
+SimdFunctions simdFunctions{CheckUTF7};
+#endif
 
 #if 0
 /* byte length of UTF-8 sequence based on value of first byte.
@@ -2452,7 +2475,11 @@ int EditDetermineEncoding(LPCWSTR pszFile, char *lpData, DWORD cbData, int *enco
 	// treat as unreliable encoding declaration as we don't follow strict parse rules.
 	const int sniffedEncoding = fvCurFile.GetEncoding();
 	// check 7-bit ASCII
+#if defined(NP2_RUNTIME_SIMD)
+	const char * const multiData = simdFunctions.checkUTF7(lpData, cbData);
+#else
 	const char * const multiData = CheckUTF7(lpData, cbData);
+#endif
 	if (multiData == nullptr) {
 		// 7-bit / any encoding, similar to empty file
 		*encodingFlag = EncodingFlag_UTF7;
@@ -2760,3 +2787,4 @@ UINT TransformBackslashes(char *pszInput, UINT cpEdit, const DBCSByteMask *byteM
 	*output = '\0';
 	return static_cast<UINT>(output - pszInput);
 }
+#endif // !NP2_SIMD_VARIANT_ONLY
